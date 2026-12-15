@@ -1,7 +1,3 @@
 node_modules/
 dist/
 .DS_Store
-
-# The webhook secret and your own booth config stay no this machine
-.pushtag-secret
-/pushtag.yaml
