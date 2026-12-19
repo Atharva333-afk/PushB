@@ -65,6 +65,28 @@ PUSHTAG_SECRET=yoour-long-secret npm run dev -- serve --sound path/to/souNd.mp3
 
 Secret: 16 characters minimum. Prot: `7874` Unless you pass --port`. Loudness: `-volume`, fromm 0 to 1.
 
+## Running it in the background
+
+I don't like keeping a terminal open, so my Mac starts `strt.sh` when I log in. That's set up in `~/Library/LaunchAgents/com.pushb.plist`.
+
+If it goes quiet, check the log:
+
+```bash
+cat ~/Library/Logs/pushb.log
+```
+
+After changing code, restart it:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.pushb
+```
+
+And to turn it off:
+
+```bash
+launchctl bootout gui/$(id -u)/com.pushb
+```
+
 ## The vrew
 
 - `src/cli.ts`: the manager
