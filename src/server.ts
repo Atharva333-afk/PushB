@@ -3,7 +3,9 @@ import { verifySignature } from './signature.js';
 
 const MAX_SIZE = 5 * 1024 * 1024;
 
-export function createWebhookServer({ secret, onPush }: { secret: string; onPush: () => Promise<void> }) {
+export type Push = { repo: string; branch: string; pusher: string; commits: number; message: string };
+
+export function createWebhookServer({ secret, onPush }: { secret: string; onPush: (push: Push) => Promise<void> }) {
   const server = http.createServer(async (req, res) => {
     function reply(status: number, text: string) {
       res.statusCode = status;
@@ -22,15 +24,24 @@ export function createWebhookServer({ secret, onPush }: { secret: string; onPush
         chunks.push(chunk);
       }
 
+      const body = Buffer.concat(chunks);
       const signature = req.headers['x-hub-signature-256'] as string | undefined;
-      if (!verifySignature(secret, Buffer.concat(chunks), signature)) {
+      if (!verifySignature(secret, body, signature)) {
         return reply(401, 'bad signature');
       }
 
       if (req.headers['x-github-event'] !== 'push') return reply(200, 'ignored');
 
+      const data = JSON.parse(body.toString());
+
       reply(202, 'playing');
-      await onPush();
+      await onPush({
+        repo: data.repository?.name ?? 'unknown repo',
+        branch: data.ref?.replace(/^refs\/(heads|tags)\//, '') ?? '',
+        pusher: data.pusher?.name ?? '',
+        commits: data.commits?.length ?? 0,
+        message: data.head_commit?.message.split('\n')[0] ?? '',
+      });
     } catch (err) {
       console.error((err as Error).message);
       if (!res.writableEnded) reply(500, 'server error');

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { notify } from './notify.js';
 import { play } from './player.js';
 import { createWebhookServer } from './server.js';
 import { VERSION } from './version.js';
@@ -29,7 +30,7 @@ function main(): void {
       },
     });
   } catch (err) {
-  return fail(`${(err as Error).message}\n\n${USAGE}`);
+    return fail(`${(err as Error).message}\n\n${USAGE}`);
   }
   const { values, positionals } = parsed;
 
@@ -43,13 +44,21 @@ function main(): void {
   const sound = values.sound;
   if (!sound) fail('Pass --sound with the file to play.');
   if (!existsSync(sound)) fail(`${sound} does not exist.`);
-  
+
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be 1 to 65535.');
 
-  const volume = Number(values.volume);  if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
+  const volume = Number(values.volume);
+  if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
 
-  const server = createWebhookServer({ secret, onPush: () => play(sound, volume) });
+  const server = createWebhookServer({
+    secret,
+    onPush: async ({ repo, branch, commits, message }) => {
+      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
+      await Promise.all([play(sound, volume), notify('Push successful', details, message)]);
+    },
+  });
+
   server.listen(port, values.host, () => {
     console.log(`Listening on http://${values.host}:${port}/webhook/github`);
   });
