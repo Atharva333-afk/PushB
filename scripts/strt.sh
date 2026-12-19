@@ -2,7 +2,23 @@
 cd ~/beatss/PushB
 
 repo=Atharva333-afk/PushB
-sound=tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
+# the server plays this link, so you can swap tags while it runs
+sound=~/.pushtag-sound.mp3
+tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
+tag2=$PWD/tags/honorable_cnote.mp3
+[ -e $sound ] || ln -sf $tag1 $sound
+
+pick() {
+  read -p "Tag? 1) Yo Pierre  2) C-Note  (enter keeps it) " n
+  [ "$n" = 1 ] && ln -sf $tag1 $sound
+  [ "$n" = 2 ] && ln -sf $tag2 $sound
+}
+
+if [ "$1" = changeB ]; then
+  pick
+  exit 0
+fi
+[ -t 0 ] && pick
 
 # the secret lives outside the repo so it never gets committed
 [ -f ~/.pushtag-secret ] || (umask 077; openssl rand -hex 32 > ~/.pushtag-secret)
