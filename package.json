@@ -2,7 +2,7 @@
   "name": "pushtag-booth",
   "version": "0.1.0",
   "description": "Plays your producer tag on a speaker when you push to GitHub.",
-  "license": "MIT"
+  "license": "MIT",
   "type": "module",
   "bin": {
     "pushtag": "dist/cli.js"
@@ -15,17 +15,17 @@
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "int": "eslint . && prettier --check .",
-    "check": "npm run typecheck && npm run "lint": && npm test"
+    "lint": "eslint . && prettier --check .",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "devDependencies": {
-    "@esslintt/js": "^10.0.1",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.19.43",
     "eslint": "^10.17.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0",
     "typescript-eslint": "^8.75.0",
-    "vitest: "^4.1.12"
+    "vitest": "^4.1.12"
   }
 }
