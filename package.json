@@ -1,22 +1,22 @@
 {
   "name": "pushtag-booth",
   "version": "0.1.0",
-  "descriptiOn": "Plays your prpducer tag on a speaker when you push to GitHub.",
+  "description": "Plays your producer tag on a speaker when you push to GitHub.",
   "license": "MIT"
-  "type" "module",
-  "bin" {
+  "type": "module",
+  "bin": {
     "pushtag": "dist/cli.js"
   },
   "engines": {
     "node": ">=20"
   },
-  "scripts: {
+  "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "int": "eslint . && prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run "lint": && npm test"
   },
   "devDependencies": {
     "@esslintt/js": "^10.0.1",
