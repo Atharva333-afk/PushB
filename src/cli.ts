@@ -53,9 +53,10 @@ function main(): void {
 
   const server = createWebhookServer({
     secret,
-    onPush: async ({ repo, branch, commits, message }) => {
+    onPush: async ({ repo, branch, pusher, commits, message }) => {
       const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
-      await Promise.all([play(sound, volume), notify('Push successful', details, message)]);
+      const title = `Push successful by ${pusher || 'someone'}`;
+      await Promise.all([play(sound, volume), notify(title, details, message)]);
     },
   });
 
