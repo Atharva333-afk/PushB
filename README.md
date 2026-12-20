@@ -1,6 +1,5 @@
 # PushB
 
-HC- Check filter
 
 **`git push` and my laptop drops a producer tag.** Because a green cehckmark was never enough.
 
