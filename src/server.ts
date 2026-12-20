@@ -1,4 +1,5 @@
 import http from 'node:http';
+import type { createParty } from './party.js';
 import { verifySignature } from './signature.js';
 
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -14,7 +15,42 @@ export type Push = {
   after: string;
 };
 
-export function createWebhookServer({ secret, onPush }: { secret: string; onPush: (push: Push) => Promise<void> }) {
+type Party = ReturnType<typeof createParty>;
+
+// what your teammate's Mac calls, every request needs the join code
+function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerResponse) {
+  function reply(status: number, data: unknown) {
+    res.statusCode = status;
+    res.end(JSON.stringify(data));
+  }
+
+  const code = String(req.headers['x-party-code'] ?? '');
+  if (!party.checkCode(code)) return reply(401, { error: 'wrong code' });
+
+  const url = new URL(req.url ?? '', 'http://localhost');
+  const user = url.searchParams.get('user') ?? '';
+
+  if (req.method === 'GET' && url.pathname === '/party/tags') {
+    return reply(200, party.freeTags(user));
+  }
+
+  if (req.method === 'POST' && url.pathname === '/party/join') {
+    const tag = url.searchParams.get('tag') ?? '';
+    if (!user || !party.join(user, tag)) return reply(409, { error: 'that tag is not free' });
+    return reply(200, { joined: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/party/alerts') {
+    const seen = Number(url.searchParams.get('after')) || 0;
+    return reply(200, party.alerts.slice(seen));
+  }
+
+  reply(404, { error: 'not found' });
+}
+
+type Options = { secret: string; onPush: (push: Push) => Promise<void>; party?: Party };
+
+export function createWebhookServer({ secret, onPush, party }: Options) {
   const server = http.createServer(async (req, res) => {
     function reply(status: number, text: string) {
       res.statusCode = status;
@@ -22,6 +58,7 @@ export function createWebhookServer({ secret, onPush }: { secret: string; onPush
     }
 
     if (req.method === 'GET' && req.url === '/health') return reply(200, 'ok');
+    if (party && req.url?.startsWith('/party/')) return handleParty(party, req, res);
     if (req.method !== 'POST' || req.url !== '/webhook/github') return reply(404, 'not found');
 
     try {
@@ -49,9 +86,10 @@ export function createWebhookServer({ secret, onPush }: { secret: string; onPush
         branch: data.ref?.replace(/^refs\/(heads|tags)\//, '') ?? '',
         pusher: data.pusher?.name ?? '',
         commits: data.commits?.length ?? 0,
-        message: data.head_commit?.message.split('\n')[0] ?? '', fullName: data.repository?.full_name??'',
-		before: data.before ?? '',
-		after: data.after ??'',
+        message: data.head_commit?.message.split('\n')[0] ?? '',
+        fullName: data.repository?.full_name ?? '',
+        before: data.before ?? '',
+        after: data.after ?? '',
       });
     } catch (err) {
       console.error((err as Error).message);
