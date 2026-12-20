@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { removedMore } from './diff.js';
+import { diffTag } from './diff.js';
 import { notify } from './notify.js';
 import { play } from './player.js';
 import { createWebhookServer } from './server.js';
@@ -56,8 +56,7 @@ function main(): void {
     secret,
     onPush: async ({ repo, branch, pusher, commits, message, fullName, before, after }) => {      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
       const title = `Push successful by ${pusher || 'someone'}`;
-	  const deleting = await removedMore(fullName, before, after);
-	  const tag = deleting ? 'tags/diff-.mp3' : sound;
+	  const tag = (await diffTag(fullName, before, after)) ?? sound;
 	  await Promise.all([play(tag, volume), notify(title, details, message)]);
     },
   });
