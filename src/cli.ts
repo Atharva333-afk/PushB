@@ -57,7 +57,7 @@ function main(): void {
     onPush: async ({ repo, branch, pusher, commits, message, fullName, before, after }) => {      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
       const title = `Push successful by ${pusher || 'someone'}`;
 	  const deleting = await removedMore(fullName, before, after);
-	  const tag = deleting ? 'tags/delete.mp3' : sound;
+	  const tag = deleting ? 'tags/diff-.mp3' : sound;
 	  await Promise.all([play(tag, volume), notify(title, details, message)]);
     },
   });
