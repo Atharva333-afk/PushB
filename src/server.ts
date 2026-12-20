@@ -3,7 +3,16 @@ import { verifySignature } from './signature.js';
 
 const MAX_SIZE = 5 * 1024 * 1024;
 
-export type Push = { repo: string; branch: string; pusher: string; commits: number; message: string };
+export type Push = {
+  repo: string;
+  branch: string;
+  pusher: string;
+  commits: number;
+  message: string;
+  fullName: string;
+  before: string;
+  after: string;
+};
 
 export function createWebhookServer({ secret, onPush }: { secret: string; onPush: (push: Push) => Promise<void> }) {
   const server = http.createServer(async (req, res) => {
@@ -40,7 +49,9 @@ export function createWebhookServer({ secret, onPush }: { secret: string; onPush
         branch: data.ref?.replace(/^refs\/(heads|tags)\//, '') ?? '',
         pusher: data.pusher?.name ?? '',
         commits: data.commits?.length ?? 0,
-        message: data.head_commit?.message.split('\n')[0] ?? '',
+        message: data.head_commit?.message.split('\n')[0] ?? '', fullName: data.repository?.full_name??'',
+		before: data.before ?? '',
+		after: data.after ??'',
       });
     } catch (err) {
       console.error((err as Error).message);

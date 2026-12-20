@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { removedMore } from './diff.js';
 import { notify } from './notify.js';
 import { play } from './player.js';
 import { createWebhookServer } from './server.js';
@@ -53,10 +54,11 @@ function main(): void {
 
   const server = createWebhookServer({
     secret,
-    onPush: async ({ repo, branch, pusher, commits, message }) => {
-      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
+    onPush: async ({ repo, branch, pusher, commits, message, fullName, before, after }) => {      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
       const title = `Push successful by ${pusher || 'someone'}`;
-      await Promise.all([play(sound, volume), notify(title, details, message)]);
+	  const deleting = await removedMore(fullName, before, after);
+	  const tag = deleting ? 'tags/delete.mp3' : sound;
+	  await Promise.all([play(tag, volume), notify(title, details, message)]);
     },
   });
 
