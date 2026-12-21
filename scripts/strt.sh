@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 repo=Atharva333-afk/PushB
 tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
 tag2=$PWD/tags/honorable_cnote.mp3
+tag3=$PWD/tags/young-metro-dont-trust-you.mp3
 
 echo "1) Create a party   2) Join a party"
 read -p "Which one? " choice
@@ -18,11 +19,12 @@ if [ "$choice" != 1 ]; then
   exit 1
 fi
 
-read -p "Your tag? 1) Yo Pierre  2) C-Note " n
+read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
   1) sound=$tag1 ;;
   2) sound=$tag2 ;;
-  *) echo "Pick 1 or 2."; exit 1 ;;
+  3) sound=$tag3 ;;
+  *) echo "Pick 1, 2 or 3."; exit 1 ;;
 esac
 
 # the secret lives outside the repo so it never gets committed

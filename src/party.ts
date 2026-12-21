@@ -3,6 +3,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 export const TAGS = [
   { id: '1', name: 'Yo Pierre', file: 'tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3' },
   { id: '2', name: 'Honorable C-Note', file: 'tags/honorable_cnote.mp3' },
+  { id: '3', name: 'Young Metro', file: 'tags/young-metro-dont-trust-you.mp3' },
 ];
 
 export type Alert = { title: string; details: string; message: string; file: string };
