@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 
 export const TAGS = [
   { id: '1', name: 'Yo Pierre', file: 'tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3' },
@@ -8,9 +8,10 @@ export const TAGS = [
 export type Alert = { title: string; details: string; message: string; file: string };
 
 export function createParty() {
-  const code = randomBytes(6).toString('hex');
+  const code = String(randomInt(1_000_000)).padStart(6, '0');
   const members = new Map<string, string>(); // github username -> tag id
   const alerts: Alert[] = [];
+  const wrongGuesses = new Map<string, { count: number; lockedUntil: number }>();
 
   // your own tag still counts as free, so you can rejoin or switch
   function freeTags(user: string) {
@@ -32,11 +33,26 @@ export function createParty() {
     return TAGS.find((tag) => tag.id === tagId)?.file;
   }
 
-  // the party is open to the internet, so compare the code in constant time
-  function checkCode(guess: string) {
+  // six digits are easy to guess, so 5 wrong tries lock that address out for a minute
+  function checkCode(guess: string, who: string) {
+    const entry = wrongGuesses.get(who) ?? { count: 0, lockedUntil: 0 };
+    if (Date.now() < entry.lockedUntil) return 'locked';
+
     const given = Buffer.from(guess);
     const real = Buffer.from(code);
-    return given.length === real.length && timingSafeEqual(given, real);
+    if (given.length === real.length && timingSafeEqual(given, real)) {
+      wrongGuesses.delete(who);
+      return 'ok';
+    }
+
+    entry.count++;
+    if (entry.count === 5) {
+      entry.count = 0;
+      entry.lockedUntil = Date.now() + 60_000;
+    }
+    if (wrongGuesses.size > 1000) wrongGuesses.clear();
+    wrongGuesses.set(who, entry);
+    return 'wrong';
   }
 
   return { code, alerts, freeTags, join, tagFor, checkCode };

@@ -24,8 +24,10 @@ function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerRe
     res.end(JSON.stringify(data));
   }
 
-  const code = String(req.headers['x-party-code'] ?? '');
-  if (!party.checkCode(code)) return reply(401, { error: 'wrong code' });
+    const who = String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress);
+  const answer = party.checkCode(String(req.headers['x-party-code'] ?? ''), who);
+  if (answer === 'locked') return reply(429, { error: 'too many wrong codes, wait a minute' });
+  if (answer === 'wrong') return reply(401, { error: 'wrong code' });
 
   const url = new URL(req.url ?? '', 'http://localhost');
   const user = url.searchParams.get('user') ?? '';

@@ -10,8 +10,8 @@ echo "1) Create a party   2) Join a party"
 read -p "Which one? " choice
 
 if [ "$choice" = 2 ]; then
-  read -p "Invite code? " invite
-  exec ./node_modules/.bin/tsx src/cli.ts join "$invite"
+  read -p "Party code? " code
+  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "${repo%%/*}"
 fi
 if [ "$choice" != 1 ]; then
   echo "Pick 1 or 2."
@@ -32,7 +32,18 @@ export PUSHTAG_SECRET=$(cat ~/.pushtag-secret)
 log=$(mktemp)
 cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
 tunnel=$!
-trap 'kill $server $tunnel 2>/dev/null' EXIT
+
+# the gist is how your teammate finds the tunnel, so they only type the 6 digits
+tell_gist() {
+  echo "{\"files\":{\"pushtag-party.txt\":{\"content\":\"$1\"}}}" |
+    gh api -X PATCH gists/$gist --input - > /dev/null
+}
+
+close_party() {
+  kill $server $tunnel 2>/dev/null
+  [ "$gist" ] && tell_gist closed
+}
+trap close_party EXIT
 
 for i in {1..30}; do
   url=$(grep -Eo 'https://[a-z0-9]+-[a-z0-9-]+\.trycloudflare\.com' "$log" | head -1)
@@ -44,9 +55,8 @@ if [ -z "$url" ]; then
   exit 1
 fi
 
-# the invite needs the tunnel address, so the server starts after it
 user=$(gh api user --jq .login)
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --url "$url" &
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then
@@ -57,6 +67,15 @@ fi
 hook=$(gh api repos/$repo/hooks --jq '.[0].id')
 echo "{\"url\":\"$url/webhook/github\",\"content_type\":\"json\",\"secret\":\"$PUSHTAG_SECRET\"}" |
   gh api -X PATCH repos/$repo/hooks/$hook/config --input - > /dev/null || exit 1
+
+name=${url#https://}
+name=${name%%.*}
+gist=$(gh api gists --jq '[.[] | select(.files["pushtag-party.txt"])][0].id // empty')
+if [ -z "$gist" ]; then
+  gist=$(echo '{"public":true,"files":{"pushtag-party.txt":{"content":"closed"}}}' |
+    gh api gists --input - --jq .id) || exit 1
+fi
+tell_gist "$name" || exit 1
 
 echo "Ready. Push to hear your sound. Ctrl+C to stop."
 wait $tunnel

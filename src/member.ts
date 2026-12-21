@@ -5,6 +5,25 @@ import { play } from './player.js';
 
 const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3'];
 
+// the host leaves their tunnel name in a public gist, so you only need the 6 digits
+export async function findTunnel(owner: string) {
+  const res = await fetch(`https://api.github.com/users/${owner}/gists`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`GitHub said ${res.status}`);
+
+  const gists = (await res.json()) as { files: Record<string, { raw_url: string }> }[];
+  for (const gist of gists) {
+    const file = gist.files['pushtag-party.txt'];
+    if (!file) continue;
+
+    const raw = await fetch(file.raw_url, { signal: AbortSignal.timeout(5000) });
+    const name = (await raw.text()).trim();
+    // real tunnel names always have dashes, so the word "closed" never passes
+    if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(name)) return undefined;
+    return name;
+  }
+  return undefined;
+}
+
 // your side of the party, everything here talks to the host's Mac
 export function createMember(host: string, code: string, user: string) {
   const me = encodeURIComponent(user);
