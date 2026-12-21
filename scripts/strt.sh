@@ -2,7 +2,6 @@
 # runs from the repo folder, wherever it was cloned
 cd "$(dirname "$0")/.."
 
-repo=Atharva333-afk/PushB
 tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
 tag2=$PWD/tags/honorable_cnote.mp3
 tag3=$PWD/tags/young-metro-dont-trust-you.mp3
@@ -20,17 +19,17 @@ if [ "$choice" != 1 ]; then
   exit 1
 fi
 
-read -p "Your repo? 1) public  2) private " kind
-case $kind in
-  1)
-    read -p "Which repo (owner/name)? " repo
-    if [[ ! $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-      echo "Type it like owner/name."
-      exit 1
-    fi ;;
-  2) ;;
-  *) echo "Pick 1 or 2."; exit 1 ;;
-esac
+read -p "Which repo (owner/name)? " repo
+if [[ ! $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "Type it like owner/name."
+  exit 1
+fi
+
+# this works for any repo your gh login can read, public or private
+if ! gh api repos/$repo --silent 2>/dev/null; then
+  echo "Can't read $repo. Check the name, and that gh auth login is done."
+  exit 1
+fi
 
 read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
@@ -39,10 +38,6 @@ case $n in
   3) sound=$tag3 ;;
   *) echo "Pick 1, 2 or 3."; exit 1 ;;
 esac
-
-# the secret lives outside the repo so it never gets committed
-[ -f ~/.pushtag-secret ] || (umask 077; openssl rand -hex 32 > ~/.pushtag-secret)
-export PUSHTAG_SECRET=$(cat ~/.pushtag-secret)
 
 log=$(mktemp)
 cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
@@ -72,25 +67,15 @@ fi
 
 user=$(gh api user --jq .login)
 
-# a public repo has no webhook of ours, so the program asks GitHub what happened
-watch=()
-if [ "$kind" = 1 ]; then
-  export GITHUB_TOKEN=$(gh auth token)
-  watch=(--watch "$repo")
-fi
+# no webhook, the program asks GitHub what happened using your login
+export GITHUB_TOKEN=$(gh auth token)
 
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" "${watch[@]}" &
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then
   echo "The server did not start."
   exit 1
-fi
-
-if [ "$kind" = 2 ]; then
-  hook=$(gh api repos/$repo/hooks --jq '.[0].id')
-  echo "{\"url\":\"$url/webhook/github\",\"content_type\":\"json\",\"secret\":\"$PUSHTAG_SECRET\"}" |
-    gh api -X PATCH repos/$repo/hooks/$hook/config --input - > /dev/null || exit 1
 fi
 
 name=${url#https://}
