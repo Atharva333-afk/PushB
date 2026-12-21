@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
@@ -8,14 +9,17 @@ import { createMember, findTunnel } from './member.js';
 import { notify } from './notify.js';
 import { createParty } from './party.js';
 import { play } from './player.js';
-import { createWebhookServer } from './server.js';
+import { watchRepo } from './poll.js';
+import { createWebhookServer, type Push } from './server.js';
 import { VERSION } from './version.js';
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
        pushtag serve ... --user <github name> --tag <1|2>   (host a party)
+       pushtag serve --watch <owner/repo> --sound <file>    (a public repo that is not yours)
        pushtag join <6 digit code> --owner <github name of the host> [--volume 0.8]
 
-serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).`;
+serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
+--watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every minute.`;
 
 function fail(message: string): never {
   console.error(message);
@@ -59,6 +63,7 @@ async function main() {
         user: { type: 'string' },
         tag: { type: 'string' },
         owner: { type: 'string' },
+        watch: { type: 'string' },
         version: { type: 'boolean' },
         help: { type: 'boolean' },
       },
@@ -77,7 +82,11 @@ async function main() {
   if (positionals[0] === 'join') return joinParty(positionals[1] ?? '', values.owner ?? '', volume);
   if (positionals[0] !== 'serve') return fail(USAGE);
 
-  const secret = process.env.PUSHTAG_SECRET ?? '';
+  const watch = values.watch;
+  if (watch && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(watch)) fail('--watch looks like owner/repo.');
+
+  // a watched repo sends no webhook, so the server only needs a secret nobody knows
+  const secret = watch ? randomBytes(16).toString('hex') : (process.env.PUSHTAG_SECRET ?? '');
   if (secret.length < 16) fail('Set PUSHTAG_SECRET to at least 16 characters.');
 
   const sound = values.sound;
@@ -94,22 +103,26 @@ async function main() {
     if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1 or 2.');
   }
 
-  const server = createWebhookServer({
-    secret,
-    party,
-    onPush: async ({ repo, branch, pusher, commits, message, fullName, before, after }) => {
-      const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
-      const title = `Push successful by ${pusher || 'someone'}`;
-      const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
-      party?.alerts.push({ title, details, message, file });
-      await Promise.all([play(file, volume), notify(title, details, message)]);
-    },
-  });
+  const onPush = async ({ repo, branch, pusher, commits, message, fullName, before, after }: Push) => {
+    const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
+    const title = `Push successful by ${pusher || 'someone'}`;
+    const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
+    party?.alerts.push({ title, details, message, file });
+    await Promise.all([play(file, volume), notify(title, details, message)]);
+  };
+
+  const server = createWebhookServer({ secret, party, onPush });
 
   server.listen(port, values.host, () => {
     console.log(`Listening on http://${values.host}:${port}/webhook/github`);
     if (party) console.log(`Party code: ${party.code}`);
   });
+
+  if (watch) {
+    const token = process.env.GITHUB_TOKEN ?? '';
+    console.log(`Watching ${watch}${token ? '' : ' (no GITHUB_TOKEN, so only once a minute)'}`);
+    void watchRepo(watch, onPush, token);
+  }
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => server.close(() => process.exit(0)));

@@ -12,12 +12,25 @@ read -p "Which one? " choice
 
 if [ "$choice" = 2 ]; then
   read -p "Party code? " code
-  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "${repo%%/*}"
+  read -p "Host's GitHub name? " owner
+  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner"
 fi
 if [ "$choice" != 1 ]; then
   echo "Pick 1 or 2."
   exit 1
 fi
+
+read -p "Your repo? 1) public  2) private " kind
+case $kind in
+  1)
+    read -p "Which repo (owner/name)? " repo
+    if [[ ! $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+      echo "Type it like owner/name."
+      exit 1
+    fi ;;
+  2) ;;
+  *) echo "Pick 1 or 2."; exit 1 ;;
+esac
 
 read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
@@ -58,7 +71,15 @@ if [ -z "$url" ]; then
 fi
 
 user=$(gh api user --jq .login)
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" &
+
+# a public repo has no webhook of ours, so the program asks GitHub what happened
+watch=()
+if [ "$kind" = 1 ]; then
+  export GITHUB_TOKEN=$(gh auth token)
+  watch=(--watch "$repo")
+fi
+
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" "${watch[@]}" &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then
@@ -66,9 +87,11 @@ if ! kill -0 $server 2>/dev/null; then
   exit 1
 fi
 
-hook=$(gh api repos/$repo/hooks --jq '.[0].id')
-echo "{\"url\":\"$url/webhook/github\",\"content_type\":\"json\",\"secret\":\"$PUSHTAG_SECRET\"}" |
-  gh api -X PATCH repos/$repo/hooks/$hook/config --input - > /dev/null || exit 1
+if [ "$kind" = 2 ]; then
+  hook=$(gh api repos/$repo/hooks --jq '.[0].id')
+  echo "{\"url\":\"$url/webhook/github\",\"content_type\":\"json\",\"secret\":\"$PUSHTAG_SECRET\"}" |
+    gh api -X PATCH repos/$repo/hooks/$hook/config --input - > /dev/null || exit 1
+fi
 
 name=${url#https://}
 name=${name%%.*}
