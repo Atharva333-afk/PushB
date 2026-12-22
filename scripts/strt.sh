@@ -15,6 +15,9 @@ need() {
 need node
 [ -x node_modules/.bin/tsx ] || npm install || exit 1
 
+./node_modules/.bin/tsx src/intro.ts
+[ $? = 130 ] && exit
+
 saved=~/.pushtag-user
 
 sync_args=()
