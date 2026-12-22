@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { diffTag } from './diff.js';
@@ -45,7 +45,9 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
   return picked as string[];
 }
 
-async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string) => void, saved?: string) {
+type Setup = { user?: string; tag?: string; branch?: string[]; save?: string };
+
+async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string) => void, setup: Setup) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -53,7 +55,7 @@ async function joinParty(code: string, owner: string, volume: number, afterAlert
   if (!name) fail('No party is running right now.');
 
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  const user = saved ?? (await terminal.question('Your GitHub username? ')).trim();
+  const user = setup.user ?? (await terminal.question('Your GitHub username? ')).trim();
   if (!user) fail('I need your username to know which pushes are yours.');
 
   const member = createMember(`https://${name}.trycloudflare.com`, code, user);
@@ -61,11 +63,17 @@ async function joinParty(code: string, owner: string, volume: number, afterAlert
   if (free.length === 0) fail('The party is full.');
 
   const choices = free.map((tag) => `${tag.id}) ${tag.name}`).join('  ');
-  const tagId = (await terminal.question(`Tag? ${choices} `)).trim();
+  const saved = free.find((tag) => tag.id === setup.tag);
+  const tagId = saved?.id ?? (await terminal.question(`Tag? ${choices} `)).trim();
   await member.join(tagId);
 
-  const chosen = await pickBranches(terminal, await member.branches());
+  const chosen = setup.tag ? (setup.branch ?? []) : await pickBranches(terminal, await member.branches());
   terminal.close();
+
+  if (setup.save) {
+    appendFileSync(setup.save, `arg=--tag\narg=${tagId}\n`);
+    for (const branch of chosen) appendFileSync(setup.save, `arg=--branch\narg=${branch}\n`);
+  }
 
   console.log('You are in. Ctrl+C to leave.');
   await member.listen(volume, chosen, afterAlert);
@@ -88,6 +96,7 @@ async function main() {
         branch: { type: 'string', multiple: true },
         folder: { type: 'string' },
         'warn-only': { type: 'boolean' },
+        save: { type: 'string' },
         version: { type: 'boolean' },
         help: { type: 'boolean' },
       },
@@ -109,7 +118,7 @@ async function main() {
   };
 
   if (positionals[0] === 'join') {
-    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, values.user);
+    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, values);
   }
   if (positionals[0] !== 'serve') return fail(USAGE);
 

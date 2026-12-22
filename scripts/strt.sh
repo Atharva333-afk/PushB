@@ -19,7 +19,7 @@ saved=~/.pushtag-user
 
 sync_args=()
 ask_folder() {
-  # no -r, so a folder dragged into the window loses its backslashes
+  [ "$loaded" ] && return
   read -p "Your copy of the repo? (drag the folder here, or Enter to skip) " folder
   [ -z "$folder" ] && return
   folder=${folder/#\~/$HOME}
@@ -36,12 +36,53 @@ ask_folder() {
   esac
 }
 
-echo "1) Create a party   2) Join a party"
-read -p "Which one? " choice
+sessions=~/.pushtag-sessions
+loaded= choice= code= owner= repo= n= folder=
+session=$1
+
+save_setup() {
+  [ "$loaded" ] && return
+  read -p "Save this setup? Type a name, or Enter to skip: " session
+  [ -z "$session" ] && return
+  if [[ ! $session =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "Use letters, numbers, - and _ only. Not saved."
+    session=
+    return
+  fi
+  mkdir -p "$sessions"
+  printf '%s\n' "$@" > "$sessions/$session"
+  echo "Saved. Next time run: pushb $session"
+}
+
+if [ -z "$session" ]; then
+  echo "1) Create a party   2) Join a party   3) Use a saved setup"
+  read -p "Which one? " choice
+  if [ "$choice" = 3 ]; then
+    ls "$sessions" 2>/dev/null
+    read -p "Setup name? " session
+  fi
+fi
+
+if [ "$session" ]; then
+  if [ ! -f "$sessions/$session" ]; then
+    echo "No saved setup called $session."
+    exit 1
+  fi
+  loaded=yes
+  while IFS='=' read -r key value; do
+    case $key in
+      mode) choice=$value ;;
+      owner) owner=$value ;;
+      repo) repo=$value ;;
+      tag) n=$value ;;
+      arg) sync_args+=("$value") ;;
+    esac
+  done < "$sessions/$session"
+fi
 
 if [ "$choice" = 2 ]; then
   read -p "Party code? " code
-  read -p "Host's GitHub name? " owner
+  [ "$owner" ] || read -p "Host's GitHub name? " owner
   if [ ! -s "$saved" ]; then
     read -p "Your GitHub username? " user
     if [[ ! $user =~ ^[A-Za-z0-9-]+$ ]]; then
@@ -52,6 +93,8 @@ if [ "$choice" = 2 ]; then
   fi
   echo "Joining as $(cat "$saved"). Delete $saved to change it."
   ask_folder
+  save_setup mode=2 "owner=$owner" "${sync_args[@]/#/arg=}"
+  [ -z "$loaded" ] && [ "$session" ] && sync_args+=(--save "$sessions/$session")
   exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner" --user "$(cat "$saved")" "${sync_args[@]}"
 fi
 if [ "$choice" != 1 ]; then
@@ -69,10 +112,12 @@ user=$(gh api user --jq .login) || exit 1
 echo "$user" > "$saved"
 echo "Logged in as $user"
 
+if [ -z "$loaded" ]; then
 echo "Your repos, last pushed first:"
 repos=($(gh api "user/repos?sort=pushed&per_page=15" --jq '.[].full_name'))
 printf '%s\n' "${repos[@]}" | nl -w3 -s') '
 read -p "Pick a number, or type owner/name: " repo
+fi
 
 # 10# stops bash reading 08 as an octal number
 if [[ $repo =~ ^[0-9]+$ ]] && [ "$repo" -ge 1 ] && [ "$repo" -le ${#repos[@]} ]; then
@@ -88,6 +133,7 @@ if ! gh api repos/$repo --silent 2>/dev/null; then
   exit 1
 fi
 
+if [ -z "$loaded" ]; then
 branches=($(gh api "repos/$repo/git/matching-refs/heads" --jq '.[].ref | ltrimstr("refs/heads/")'))
 if [ ${#branches[@]} -eq 0 ]; then
   echo "That repo has no branches yet."
@@ -117,8 +163,9 @@ if [ "$picks" != all ]; then
   done
   [ ${#branch_args[@]} -eq 0 ] && bad_pick
 fi
+fi
 
-read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
+[ "$n" ] || read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
   1) sound=$tag1 ;;
   2) sound=$tag2 ;;
@@ -131,6 +178,8 @@ if [ "$folder" ] && ! git -C "$folder" remote -v | grep -qiE "[/:]${repo//./\\.}
   echo "That folder is not a copy of $repo."
   exit 1
 fi
+
+save_setup mode=1 "repo=$repo" "tag=$n" "${branch_args[@]/#/arg=}" "${sync_args[@]/#/arg=}"
 
 log=$(mktemp)
 cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
