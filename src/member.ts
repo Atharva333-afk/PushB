@@ -52,7 +52,7 @@ export function createMember(host: string, code: string, user: string) {
     return (await ask(`/party/alerts?after=${seen}`)) as Alert[];
   }
 
-  async function listen(volume: number, chosen: string[], afterAlert: (repo?: string) => void) {
+  async function listen(volume: number, chosen: string[], afterAlert: (repo?: string, branch?: string) => void) {
     let seen = (await alertsAfter(0)).length;
 
     while (true) {
@@ -60,11 +60,12 @@ export function createMember(host: string, code: string, user: string) {
       try {
         for (const alert of await alertsAfter(seen)) {
           seen++;
-          if (!hears(chosen, alert.branches)) continue;
-          // only play sounds you already have, never any path the host sends
-          const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
-          await Promise.all([play(sound, volume), notify(alert.title, alert.details, alert.message)]);
-          afterAlert(alert.repo);
+          if (hears(chosen, alert.branches)) {
+            // only play sounds you already have, never any path the host sends
+            const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
+            await Promise.all([play(sound, volume), notify(alert.title, alert.details, alert.message)]);
+          }
+          afterAlert(alert.repo, alert.branches[0]);
         }
       } catch (err) {
         console.error((err as Error).message);

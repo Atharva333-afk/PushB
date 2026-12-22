@@ -47,7 +47,7 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
 
 type Setup = { user?: string; tag?: string; branch?: string[]; save?: string };
 
-async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string) => void, setup: Setup) {
+async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string, branch?: string) => void, setup: Setup) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -113,8 +113,8 @@ async function main() {
   if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
 
   const folder = values.folder;
-  const afterAlert = (repo?: string) => {
-    if (folder && repo) void sync(folder, repo, !values['warn-only']);
+  const afterAlert = (repo?: string, branch?: string) => {
+    if (folder && repo && branch) void sync(folder, repo, branch, !values['warn-only']);
   };
 
   if (positionals[0] === 'join') {
@@ -148,9 +148,8 @@ async function main() {
     const title = `Push successful by ${pusher || 'someone'}`;
     const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
     party?.alerts.push({ title, details, message, file, branches: [branch], repo: fullName });
-    if (!hears(mine, [branch])) return;
-    await Promise.all([play(file, volume), notify(title, details, message)]);
-    afterAlert(fullName);
+    if (hears(mine, [branch])) await Promise.all([play(file, volume), notify(title, details, message)]);
+    afterAlert(fullName, branch);
   };
 
   const onPullRequest = async ({ number, title, author, head, base, repo, action }: PullRequest) => {

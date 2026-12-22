@@ -30,7 +30,37 @@ async function conflicts(folder: string) {
   }
 }
 
-async function check(folder: string, repo: string, update: boolean) {
+async function uncommitted(folder: string) {
+  return [
+    ...(await fileList(folder, 'diff', '--name-only', '--no-renames', 'HEAD')),
+    ...(await fileList(folder, 'ls-files', '--others', '--exclude-standard')),
+  ];
+}
+
+async function overlap(folder: string, branch: string) {
+  const theirs = `origin/${branch}`;
+  // tags and deleted branches have nothing to read here
+  const tip = await git(folder, 'log', '-1', '--format=%ae%n%an', theirs, '--').catch(() => '');
+  if (!tip) return;
+  const [email, who] = tip.trim().split('\n');
+  const myEmail = await git(folder, 'config', 'user.email').catch(() => '');
+  const upstream = await git(folder, 'rev-parse', '--abbrev-ref', '@{upstream}').catch(() => '');
+  if (email === myEmail.trim() || upstream.trim() === theirs) return;
+  if ((await git(folder, 'rev-list', '--count', `HEAD..${theirs}`)).trim() === '0') return;
+
+  const main = (await git(folder, 'rev-parse', '--abbrev-ref', 'origin/HEAD')).trim();
+  const base = theirs === main ? 'HEAD' : main;
+  const changed = await fileList(folder, 'diff', '--name-only', '--no-renames', `${base}...${theirs}`);
+  const mine = [
+    ...(await fileList(folder, 'diff', '--name-only', '--no-renames', `${main}...HEAD`)),
+    ...(await uncommitted(folder)),
+  ];
+  const both = changed.filter((file) => mine.includes(file));
+  if (both.length > 0) return `${who} changed ${both.join(', ')} on ${branch}, and so did you.`;
+}
+
+
+async function check(folder: string, repo: string, branch: string, update: boolean) {
   const top = (await git(folder, 'rev-parse', '--show-toplevel')).trim();
 
   const url = (await git(top, 'ls-remote', '--get-url')).trim().replace(/(\.git)?\/?$/, '').toLowerCase();
@@ -39,7 +69,10 @@ async function check(folder: string, repo: string, update: boolean) {
     throw new Error(`it is not a copy of ${repo}, so it was left alone`);
   }
 
-  await git(top, 'fetch', '--quiet');
+  await git(top, 'fetch', '--quiet', '--prune');
+
+  const warning = await overlap(top, branch);
+  if (warning) return warning;
 
   const counts = await git(top, 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}').catch(() => {
     throw new Error('this branch is not on GitHub yet, so there is nothing to compare');
@@ -49,10 +82,7 @@ async function check(folder: string, repo: string, update: boolean) {
 
   const who = (await git(top, 'log', '-1', '--format=%an', '@{upstream}')).trim();
   const theirs = await fileList(top, 'diff', '--name-only', '--no-renames', 'HEAD...@{upstream}');
-  const mine = [
-    ...(await fileList(top, 'diff', '--name-only', '--no-renames', 'HEAD')),
-    ...(await fileList(top, 'ls-files', '--others', '--exclude-standard')),
-  ];
+  const mine = await uncommitted(top);
   const both = theirs.filter((file) => mine.includes(file));
   if (both.length > 0) return `Careful: ${who} changed ${both.join(', ')} and you are editing it. Nothing updated.`;
 
@@ -76,10 +106,10 @@ async function check(folder: string, repo: string, update: boolean) {
 
 let last = Promise.resolve();
 
-export function sync(folder: string, repo: string, update: boolean) {
+export function sync(folder: string, repo: string, branch: string, update: boolean) {
   last = last.then(async () => {
     try {
-      const line = await check(folder, repo, update);
+      const line = await check(folder, repo, branch, update);
       if (line) await notify('PushB', basename(folder), line);
     } catch (err) {
       console.error(`Could not check ${folder}: ${(err as Error).message}`);

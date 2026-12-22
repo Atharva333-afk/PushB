@@ -1,4 +1,16 @@
 #!/bin/bash
+# a screen of its own, like claude or vim, and the old terminal comes back after
+if [ -t 1 ] && [ -z "$PUSHB_SCREEN" ]; then
+  trap 'printf "\e[?1049l"' EXIT
+  trap : INT
+  printf '\e[?1049h\e[H'
+  PUSHB_SCREEN=1 bash "$0" "$@"
+  status=$?
+  if [ $status != 0 ] && [ $status != 130 ]; then
+    read -n 1 -s -r -p "Press any key to close."
+  fi
+  exit $status
+fi
 cd "$(dirname "$0")/.."
 
 tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
