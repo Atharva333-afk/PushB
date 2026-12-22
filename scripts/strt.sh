@@ -1,16 +1,6 @@
 #!/bin/bash
-# a screen of its own, like claude or vim, and the old terminal comes back after
-if [ -t 1 ] && [ -z "$PUSHB_SCREEN" ]; then
-  trap 'printf "\e[?1049l"' EXIT
-  trap : INT
-  printf '\e[?1049h\e[H'
-  PUSHB_SCREEN=1 bash "$0" "$@"
-  status=$?
-  if [ $status != 0 ] && [ $status != 130 ]; then
-    read -n 1 -s -r -p "Press any key to close."
-  fi
-  exit $status
-fi
+
+
 cd "$(dirname "$0")/.."
 
 tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
@@ -18,24 +8,30 @@ tag2=$PWD/tags/honorable_cnote.mp3
 tag3=$PWD/tags/young-metro-dont-trust-you.mp3
 
 need() {
-  if ! command -v "$1" > /dev/null; then
-    echo "PushB needs $1. Install it with: brew install $1 (get brew at https://brew.sh)"
-    exit 1
-  fi
+	if ! command -v "$1" > /dev/null; then
+		echo "PushB needs $1. Install it with: brew install $1 (get brew at https://brew.sh)"
+		exit 1
+	fi
 }
 
 need node
 [ -x node_modules/.bin/tsx ] || npm install || exit 1
 
-./node_modules/.bin/tsx src/intro.ts
-[ $? = 130 ] && exit
+if [ -t 0 ] && [ -t 1 ] && [ -z "$PUSHB_SCREEN" ]; then
+  exec ./node_modules/.bin/tsx src/screen.ts "$@"
+fi
+
+ask() {
+  printf '%s' "$1"
+  read "$2"
+}
 
 saved=~/.pushtag-user
 
 sync_args=()
 ask_folder() {
   [ "$loaded" ] && return
-  read -p "Your copy of the repo? (drag the folder here, or Enter to skip) " folder
+  ask "Your copy of the repo? (drag the folder here, or Enter to skip) " folder
   [ -z "$folder" ] && return
   folder=${folder/#\~/$HOME}
   if [[ $folder != /* ]] || ! git -C "$folder" rev-parse --git-dir > /dev/null 2>&1; then
@@ -43,7 +39,7 @@ ask_folder() {
     exit 1
   fi
   echo "That folder is a copy of: $(git -C "$folder" remote get-url origin 2>/dev/null || echo unknown)"
-  read -p "When a teammate pushes: 1) update my copy  2) only warn me " mode
+  ask "When a teammate pushes: 1) update my copy  2) only warn me " mode
   case $mode in
     1) sync_args=(--folder "$folder") ;;
     2) sync_args=(--folder "$folder" --warn-only) ;;
@@ -57,7 +53,7 @@ session=$1
 
 save_setup() {
   [ "$loaded" ] && return
-  read -p "Save this setup? Type a name, or Enter to skip: " session
+  ask "Save this setup? Type a name, or Enter to skip: " session
   [ -z "$session" ] && return
   if [[ ! $session =~ ^[A-Za-z0-9_-]+$ ]]; then
     echo "Use letters, numbers, - and _ only. Not saved."
@@ -71,10 +67,10 @@ save_setup() {
 
 if [ -z "$session" ]; then
   echo "1) Create a party   2) Join a party   3) Use a saved setup"
-  read -p "Which one? " choice
+  ask "Which one? " choice
   if [ "$choice" = 3 ]; then
     ls "$sessions" 2>/dev/null
-    read -p "Setup name? " session
+    ask "Setup name? " session
   fi
 fi
 
@@ -96,10 +92,10 @@ if [ "$session" ]; then
 fi
 
 if [ "$choice" = 2 ]; then
-  read -p "Party code? " code
-  [ "$owner" ] || read -p "Host's GitHub name? " owner
+  ask "Party code? " code
+  [ "$owner" ] || ask "Host's GitHub name? " owner
   if [ ! -s "$saved" ]; then
-    read -p "Your GitHub username? " user
+    ask "Your GitHub username? " user
     if [[ ! $user =~ ^[A-Za-z0-9-]+$ ]]; then
       echo "That is not a GitHub username."
       exit 1
@@ -131,7 +127,7 @@ if [ -z "$loaded" ]; then
 echo "Your repos, last pushed first:"
 repos=($(gh api "user/repos?sort=pushed&per_page=15" --jq '.[].full_name'))
 printf '%s\n' "${repos[@]}" | nl -w3 -s') '
-read -p "Pick a number, or type owner/name: " repo
+ask "Pick a number, or type owner/name: " repo
 fi
 
 # 10# stops bash reading 08 as an octal number
@@ -161,7 +157,7 @@ for b in "${branches[@]}"; do
   echo "  $i) $b"
   i=$((i + 1))
 done
-read -p "Which ones? (like 1,3 or all) " picks
+ask "Which ones? (like 1,3 or all) " picks
 
 bad_pick() {
   echo "Pick numbers from the list, like 1,3, or type all."
@@ -180,7 +176,7 @@ if [ "$picks" != all ]; then
 fi
 fi
 
-[ "$n" ] || read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
+[ "$n" ] || ask "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
   1) sound=$tag1 ;;
   2) sound=$tag2 ;;
