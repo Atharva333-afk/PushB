@@ -31,6 +31,38 @@ if ! gh api repos/$repo --silent 2>/dev/null; then
   exit 1
 fi
 
+# the same list the program watches, so what you pick is what you hear
+branches=($(gh api "repos/$repo/git/matching-refs/heads" --jq '.[].ref | ltrimstr("refs/heads/")'))
+if [ ${#branches[@]} -eq 0 ]; then
+  echo "That repo has no branches yet."
+  exit 1
+fi
+
+echo "Branches:"
+i=1
+for b in "${branches[@]}"; do
+  echo "  $i) $b"
+  i=$((i + 1))
+done
+read -p "Which ones? (like 1,3 or all) " picks
+
+bad_pick() {
+  echo "Pick numbers from the list, like 1,3, or type all."
+  exit 1
+}
+
+# no --branch means every branch
+branch_args=()
+if [ "$picks" != all ]; then
+  for num in ${picks//,/ }; do
+    if [[ ! $num =~ ^[0-9]+$ ]] || [ "$num" -lt 1 ] || [ "$num" -gt ${#branches[@]} ]; then
+      bad_pick
+    fi
+    branch_args+=(--branch "${branches[$((num - 1))]}")
+  done
+  [ ${#branch_args[@]} -eq 0 ] && bad_pick
+fi
+
 read -p "Your tag? 1) Yo Pierre  2) C-Note  3) Young Metro " n
 case $n in
   1) sound=$tag1 ;;
@@ -70,7 +102,7 @@ user=$(gh api user --jq .login)
 # no webhook, the program asks GitHub what happened using your login
 export GITHUB_TOKEN=$(gh auth token)
 
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" &
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" "${branch_args[@]}" &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then

@@ -7,23 +7,41 @@ import { parseArgs } from 'node:util';
 import { diffTag } from './diff.js';
 import { createMember, findTunnel } from './member.js';
 import { notify } from './notify.js';
-import { createParty } from './party.js';
+import { createParty, hears, PR_SOUND } from './party.js';
 import { play } from './player.js';
-import { watchRepo } from './poll.js';
+import { watchRepo, type PullRequest } from './poll.js';
 import { createWebhookServer, type Push } from './server.js';
 import { VERSION } from './version.js';
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
-       pushtag serve ... --user <github name> --tag <1|2>   (host a party)
+       pushtag serve ... --user <github name> --tag <1|2|3> (host a party)
+       pushtag serve ... --branch <name> --branch <name>    (only hear these branches, no --branch means all)
        pushtag serve --watch <owner/repo> --sound <file>    (a public repo that is not yours)
        pushtag join <6 digit code> --owner <github name of the host> [--volume 0.8]
 
 serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
---watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every minute.`;
+--watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every 3 minutes.`;
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+// an empty answer from here means every branch
+async function pickBranches(terminal: ReturnType<typeof createInterface>, names: string[]) {
+  if (names.length === 0) {
+    console.log('The host has no branch list yet, so you will hear every branch.');
+    return [];
+  }
+
+  console.log('Branches:');
+  names.forEach((name, i) => console.log(`  ${i + 1}) ${name}`));
+  const answer = (await terminal.question('Which ones? (like 1,3 or all) ')).trim().toLowerCase();
+  if (answer === 'all') return [];
+
+  const picked = answer.split(',').map((n) => names[Number(n) - 1]);
+  if (picked.some((name) => name === undefined)) fail('Pick numbers from the list, like 1,3, or type all.');
+  return picked as string[];
 }
 
 async function joinParty(code: string, owner: string, volume: number) {
@@ -43,11 +61,13 @@ async function joinParty(code: string, owner: string, volume: number) {
 
   const choices = free.map((tag) => `${tag.id}) ${tag.name}`).join('  ');
   const tagId = (await terminal.question(`Tag? ${choices} `)).trim();
+  await member.join(tagId);
+
+  const chosen = await pickBranches(terminal, await member.branches());
   terminal.close();
 
-  await member.join(tagId);
   console.log('You are in. Ctrl+C to leave.');
-  await member.listen(volume);
+  await member.listen(volume, chosen);
 }
 
 async function main() {
@@ -64,6 +84,7 @@ async function main() {
         tag: { type: 'string' },
         owner: { type: 'string' },
         watch: { type: 'string' },
+        branch: { type: 'string', multiple: true },
         version: { type: 'boolean' },
         help: { type: 'boolean' },
       },
@@ -100,15 +121,28 @@ async function main() {
   let party: ReturnType<typeof createParty> | undefined;
   if (values.tag) {
     party = createParty();
-    if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1 or 2.');
+    if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1, 2 or 3.');
   }
+
+  // the branches this Mac makes noise for, empty means all of them
+  const mine = values.branch ?? [];
 
   const onPush = async ({ repo, branch, pusher, commits, message, fullName, before, after }: Push) => {
     const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
     const title = `Push successful by ${pusher || 'someone'}`;
     const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
-    party?.alerts.push({ title, details, message, file });
+    party?.alerts.push({ title, details, message, file, branches: [branch] });
+    if (!hears(mine, [branch])) return;
     await Promise.all([play(file, volume), notify(title, details, message)]);
+  };
+
+  const onPullRequest = async ({ number, title, author, head, base, repo, action }: PullRequest) => {
+    const alertTitle = `Pull request ${action} by ${author}`;
+    const details = `${repo} · ${head} → ${base}`;
+    const message = `#${number} ${title}`;
+    party?.alerts.push({ title: alertTitle, details, message, file: PR_SOUND, branches: [head, base] });
+    if (!hears(mine, [head, base])) return;
+    await Promise.all([play(PR_SOUND, volume), notify(alertTitle, details, message)]);
   };
 
   const server = createWebhookServer({ secret, party, onPush });
@@ -120,8 +154,8 @@ async function main() {
 
   if (watch) {
     const token = process.env.GITHUB_TOKEN ?? '';
-    console.log(`Watching ${watch}${token ? '' : ' (no GITHUB_TOKEN, so only once a minute)'}`);
-    void watchRepo(watch, onPush, token);
+    console.log(`Watching ${watch}${token ? '' : ' (no GITHUB_TOKEN, so only every 3 minutes)'}`);
+    void watchRepo(watch, { onPush, onPullRequest, onBranches: (names) => party?.setBranches(names) }, token);
   }
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

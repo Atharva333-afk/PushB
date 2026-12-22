@@ -42,6 +42,10 @@ function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerRe
     return reply(200, { joined: true });
   }
 
+  if (req.method === 'GET' && url.pathname === '/party/branches') {
+    return reply(200, party.listBranches());
+  }
+
   if (req.method === 'GET' && url.pathname === '/party/alerts') {
     const seen = Number(url.searchParams.get('after')) || 0;
     return reply(200, party.alerts.slice(seen));

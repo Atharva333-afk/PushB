@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { notify } from './notify.js';
-import { TAGS, type Alert } from './party.js';
+import { hears, PR_SOUND, TAGS, type Alert } from './party.js';
 import { play } from './player.js';
 
-const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3'];
+const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3', PR_SOUND];
 
 // the host leaves their tunnel name in a public gist, so you only need the 6 digits
 export async function findTunnel(owner: string) {
@@ -46,11 +46,15 @@ export function createMember(host: string, code: string, user: string) {
     await ask(`/party/join?user=${me}&tag=${encodeURIComponent(tagId)}`, 'POST');
   }
 
+  async function branches() {
+    return (await ask('/party/branches')) as string[];
+  }
+
   async function alertsAfter(seen: number) {
     return (await ask(`/party/alerts?after=${seen}`)) as Alert[];
   }
 
-  async function listen(volume: number) {
+  async function listen(volume: number, chosen: string[]) {
     // skip whatever happened before you got here
     let seen = (await alertsAfter(0)).length;
 
@@ -59,6 +63,7 @@ export function createMember(host: string, code: string, user: string) {
       try {
         for (const alert of await alertsAfter(seen)) {
           seen++;
+          if (!hears(chosen, alert.branches)) continue;
           // only play sounds you already have, never any path the host sends
           const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
           await Promise.all([play(sound, volume), notify(alert.title, alert.details, alert.message)]);
@@ -69,5 +74,5 @@ export function createMember(host: string, code: string, user: string) {
     }
   }
 
-  return { freeTags, join, listen };
+  return { freeTags, join, branches, listen };
 }

@@ -6,12 +6,20 @@ export const TAGS = [
   { id: '3', name: 'Young Metro', file: 'tags/young-metro-dont-trust-you.mp3' },
 ];
 
-export type Alert = { title: string; details: string; message: string; file: string };
+export const PR_SOUND = 'tags/winner.mp3';
+
+export type Alert = { title: string; details: string; message: string; file: string; branches: string[] };
+
+// an empty list means every branch
+export function hears(chosen: string[], branches: string[]) {
+  return chosen.length === 0 || branches.some((name) => chosen.includes(name));
+}
 
 export function createParty() {
   const code = String(randomInt(1_000_000)).padStart(6, '0');
   const members = new Map<string, string>(); // github username -> tag id
   const alerts: Alert[] = [];
+  let branches: string[] = [];
   const wrongGuesses = new Map<string, { count: number; lockedUntil: number }>();
 
   // your own tag still counts as free, so you can rejoin or switch
@@ -32,6 +40,14 @@ export function createParty() {
   function tagFor(user: string) {
     const tagId = members.get(user.toLowerCase());
     return TAGS.find((tag) => tag.id === tagId)?.file;
+  }
+
+  function setBranches(names: string[]) {
+    branches = names;
+  }
+
+  function listBranches() {
+    return branches;
   }
 
   // six digits are easy to guess, so 5 wrong tries lock that address out for a minute
@@ -56,5 +72,5 @@ export function createParty() {
     return 'wrong';
   }
 
-  return { code, alerts, freeTags, join, tagFor, checkCode };
+  return { code, alerts, freeTags, join, tagFor, setBranches, listBranches, checkCode };
 }
