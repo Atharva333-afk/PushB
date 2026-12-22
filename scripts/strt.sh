@@ -6,22 +6,61 @@ tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
 tag2=$PWD/tags/honorable_cnote.mp3
 tag3=$PWD/tags/young-metro-dont-trust-you.mp3
 
+need() {
+  if ! command -v "$1" > /dev/null; then
+    echo "PushB needs $1. Install it with: brew install $1 (get brew at https://brew.sh)"
+    exit 1
+  fi
+}
+
+need node
+[ -x node_modules/.bin/tsx ] || npm install || exit 1
+
+saved=~/.pushtag-user
+
 echo "1) Create a party   2) Join a party"
 read -p "Which one? " choice
 
 if [ "$choice" = 2 ]; then
   read -p "Party code? " code
   read -p "Host's GitHub name? " owner
-  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner"
+  if [ ! -s "$saved" ]; then
+    read -p "Your GitHub username? " user
+    if [[ ! $user =~ ^[A-Za-z0-9-]+$ ]]; then
+      echo "That is not a GitHub username."
+      exit 1
+    fi
+    echo "$user" > "$saved"
+  fi
+  echo "Joining as $(cat "$saved"). Delete $saved to change it."
+  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner" --user "$(cat "$saved")"
 fi
 if [ "$choice" != 1 ]; then
   echo "Pick 1 or 2."
   exit 1
 fi
 
-read -p "Which repo (owner/name)? " repo
+need gh
+need cloudflared
+
+if ! gh auth token > /dev/null 2>&1; then
+  gh auth login --hostname github.com --git-protocol https --web || exit 1
+fi
+user=$(gh api user --jq .login) || exit 1
+echo "$user" > "$saved"
+echo "Logged in as $user"
+
+echo "Your repos, last pushed first:"
+repos=($(gh api "user/repos?sort=pushed&per_page=15" --jq '.[].full_name'))
+printf '%s\n' "${repos[@]}" | nl -w3 -s') '
+read -p "Pick a number, or type owner/name: " repo
+
+# 10# stops bash reading 08 as an octal number
+if [[ $repo =~ ^[0-9]+$ ]] && [ "$repo" -ge 1 ] && [ "$repo" -le ${#repos[@]} ]; then
+  repo=${repos[$((10#$repo - 1))]}
+fi
 if [[ ! $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-  echo "Type it like owner/name."
+  echo "Pick a number from the list, or type owner/name."
   exit 1
 fi
 
@@ -58,7 +97,7 @@ if [ "$picks" != all ]; then
     if [[ ! $num =~ ^[0-9]+$ ]] || [ "$num" -lt 1 ] || [ "$num" -gt ${#branches[@]} ]; then
       bad_pick
     fi
-    branch_args+=(--branch "${branches[$((num - 1))]}")
+    branch_args+=(--branch "${branches[$((10#$num - 1))]}")
   done
   [ ${#branch_args[@]} -eq 0 ] && bad_pick
 fi
@@ -96,8 +135,6 @@ if [ -z "$url" ]; then
   echo "The tunnel did not start."
   exit 1
 fi
-
-user=$(gh api user --jq .login)
 
 # no webhook, the program asks GitHub what happened using your login
 export GITHUB_TOKEN=$(gh auth token)

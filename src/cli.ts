@@ -44,7 +44,7 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
   return picked as string[];
 }
 
-async function joinParty(code: string, owner: string, volume: number) {
+async function joinParty(code: string, owner: string, volume: number, saved?: string) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -52,7 +52,7 @@ async function joinParty(code: string, owner: string, volume: number) {
   if (!name) fail('No party is running right now.');
 
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  const user = (await terminal.question('Your GitHub username? ')).trim();
+  const user = saved ?? (await terminal.question('Your GitHub username? ')).trim();
   if (!user) fail('I need your username to know which pushes are yours.');
 
   const member = createMember(`https://${name}.trycloudflare.com`, code, user);
@@ -100,7 +100,7 @@ async function main() {
   const volume = Number(values.volume);
   if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
 
-  if (positionals[0] === 'join') return joinParty(positionals[1] ?? '', values.owner ?? '', volume);
+  if (positionals[0] === 'join') return joinParty(positionals[1] ?? '', values.owner ?? '', volume, values.user);
   if (positionals[0] !== 'serve') return fail(USAGE);
 
   const watch = values.watch;
