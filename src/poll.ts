@@ -32,10 +32,6 @@ type Handlers = {
 
 const API = 'https://api.github.com';
 
-// GitHub's events list can run hours behind, so we watch the branches and pull requests themselves.
-// A push moves a branch to a new commit the moment it lands.
-// With a token GitHub allows 5000 requests an hour and "nothing new" answers are free.
-// Without one the limit is 60 an hour, and we look at two lists, so we wait three minutes.
 export async function watchRepo(fullName: string, handlers: Handlers, token = '') {
   const seconds = token ? 2.5 : 180;
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
@@ -52,7 +48,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
     return res.ok ? ((await res.json()) as T) : null;
   }
 
-  // undefined means GitHub said nothing changed since last time
   async function getList<T>(path: string, etag: string) {
     const res = await fetch(`${API}/repos/${fullName}${path}`, {
       headers: etag ? { ...auth, 'if-none-match': etag } : auth,
@@ -67,7 +62,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
     let commits = 1;
     let last: Commit | undefined;
 
-    // a new branch has nothing to compare against, so we only look at its newest commit
     if (before) {
       const data = await get<Compare>(`/compare/${before}...${after}`);
       if (data) {
@@ -98,7 +92,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
     branches = new Map(got.items.map((r) => [r.ref.replace('refs/heads/', ''), r.object.sha]));
     handlers.onBranches([...branches.keys()]);
 
-    // the first look only marks our place, so old branches stay quiet
     if (branchesSeen) {
       for (const [branch, sha] of branches) {
         if (before.get(branch) === sha) continue;
@@ -116,7 +109,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
     const first = !pullsSeen;
     pullsSeen = true;
 
-    // GitHub lists the newest first, so go backwards to announce them in order
     for (const pull of got.items.reverse()) {
       const was = pulls.get(pull.number);
       const now = pull.merged_at ? 'merged' : pull.state;
@@ -127,7 +119,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
         continue;
       }
 
-      // an old pull request that gets a comment shows up again, so only a higher number counts as new
       let action: PullRequest['action'] | undefined;
       if (pull.number > newestPull) {
         newestPull = pull.number;
@@ -152,7 +143,6 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
   }
 
   while (true) {
-    // one list failing should not stop the other
     for (const look of [lookAtBranches, lookAtPulls]) {
       try {
         await look();

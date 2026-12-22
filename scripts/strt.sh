@@ -1,5 +1,4 @@
 #!/bin/bash
-# runs from the repo folder, wherever it was cloned
 cd "$(dirname "$0")/.."
 
 tag1=$PWD/tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3
@@ -18,6 +17,25 @@ need node
 
 saved=~/.pushtag-user
 
+sync_args=()
+ask_folder() {
+  # no -r, so a folder dragged into the window loses its backslashes
+  read -p "Your copy of the repo? (drag the folder here, or Enter to skip) " folder
+  [ -z "$folder" ] && return
+  folder=${folder/#\~/$HOME}
+  if [[ $folder != /* ]] || ! git -C "$folder" rev-parse --git-dir > /dev/null 2>&1; then
+    echo "That is not a git folder. Type the full path, starting with /."
+    exit 1
+  fi
+  echo "That folder is a copy of: $(git -C "$folder" remote get-url origin 2>/dev/null || echo unknown)"
+  read -p "When a teammate pushes: 1) update my copy  2) only warn me " mode
+  case $mode in
+    1) sync_args=(--folder "$folder") ;;
+    2) sync_args=(--folder "$folder" --warn-only) ;;
+    *) echo "Pick 1 or 2."; exit 1 ;;
+  esac
+}
+
 echo "1) Create a party   2) Join a party"
 read -p "Which one? " choice
 
@@ -33,7 +51,8 @@ if [ "$choice" = 2 ]; then
     echo "$user" > "$saved"
   fi
   echo "Joining as $(cat "$saved"). Delete $saved to change it."
-  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner" --user "$(cat "$saved")"
+  ask_folder
+  exec ./node_modules/.bin/tsx src/cli.ts join "$code" --owner "$owner" --user "$(cat "$saved")" "${sync_args[@]}"
 fi
 if [ "$choice" != 1 ]; then
   echo "Pick 1 or 2."
@@ -64,13 +83,11 @@ if [[ ! $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   exit 1
 fi
 
-# this works for any repo your gh login can read, public or private
 if ! gh api repos/$repo --silent 2>/dev/null; then
   echo "Can't read $repo. Check the name, and that gh auth login is done."
   exit 1
 fi
 
-# the same list the program watches, so what you pick is what you hear
 branches=($(gh api "repos/$repo/git/matching-refs/heads" --jq '.[].ref | ltrimstr("refs/heads/")'))
 if [ ${#branches[@]} -eq 0 ]; then
   echo "That repo has no branches yet."
@@ -90,7 +107,6 @@ bad_pick() {
   exit 1
 }
 
-# no --branch means every branch
 branch_args=()
 if [ "$picks" != all ]; then
   for num in ${picks//,/ }; do
@@ -110,11 +126,16 @@ case $n in
   *) echo "Pick 1, 2 or 3."; exit 1 ;;
 esac
 
+ask_folder
+if [ "$folder" ] && ! git -C "$folder" remote -v | grep -qiE "[/:]${repo//./\\.}(\.git)?[[:space:]]"; then
+  echo "That folder is not a copy of $repo."
+  exit 1
+fi
+
 log=$(mktemp)
 cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
 tunnel=$!
 
-# the gist is how your teammate finds the tunnel, so they only type the 6 digits
 tell_gist() {
   echo "{\"files\":{\"pushtag-party.txt\":{\"content\":\"$1\"}}}" |
     gh api -X PATCH gists/$gist --input - > /dev/null
@@ -136,10 +157,9 @@ if [ -z "$url" ]; then
   exit 1
 fi
 
-# no webhook, the program asks GitHub what happened using your login
 export GITHUB_TOKEN=$(gh auth token)
 
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" "${branch_args[@]}" &
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" "${branch_args[@]}" "${sync_args[@]}" &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then

@@ -11,6 +11,7 @@ import { createParty, hears, PR_SOUND } from './party.js';
 import { play } from './player.js';
 import { watchRepo, type PullRequest } from './poll.js';
 import { createWebhookServer, type Push } from './server.js';
+import { sync } from './sync.js';
 import { VERSION } from './version.js';
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
@@ -18,6 +19,7 @@ const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0
        pushtag serve ... --branch <name> --branch <name>    (only hear these branches, no --branch means all)
        pushtag serve --watch <owner/repo> --sound <file>    (a public repo that is not yours)
        pushtag join <6 digit code> --owner <github name of the host> [--volume 0.8]
+       add --folder <your copy of the repo> to update it after a push, --warn-only to just be told
 
 serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
 --watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every 3 minutes.`;
@@ -27,7 +29,6 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-// an empty answer from here means every branch
 async function pickBranches(terminal: ReturnType<typeof createInterface>, names: string[]) {
   if (names.length === 0) {
     console.log('The host has no branch list yet, so you will hear every branch.');
@@ -44,7 +45,7 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
   return picked as string[];
 }
 
-async function joinParty(code: string, owner: string, volume: number, saved?: string) {
+async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string) => void, saved?: string) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -67,7 +68,7 @@ async function joinParty(code: string, owner: string, volume: number, saved?: st
   terminal.close();
 
   console.log('You are in. Ctrl+C to leave.');
-  await member.listen(volume, chosen);
+  await member.listen(volume, chosen, afterAlert);
 }
 
 async function main() {
@@ -85,6 +86,8 @@ async function main() {
         owner: { type: 'string' },
         watch: { type: 'string' },
         branch: { type: 'string', multiple: true },
+        folder: { type: 'string' },
+        'warn-only': { type: 'boolean' },
         version: { type: 'boolean' },
         help: { type: 'boolean' },
       },
@@ -100,13 +103,19 @@ async function main() {
   const volume = Number(values.volume);
   if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
 
-  if (positionals[0] === 'join') return joinParty(positionals[1] ?? '', values.owner ?? '', volume, values.user);
+  const folder = values.folder;
+  const afterAlert = (repo?: string) => {
+    if (folder && repo) void sync(folder, repo, !values['warn-only']);
+  };
+
+  if (positionals[0] === 'join') {
+    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, values.user);
+  }
   if (positionals[0] !== 'serve') return fail(USAGE);
 
   const watch = values.watch;
   if (watch && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(watch)) fail('--watch looks like owner/repo.');
 
-  // a watched repo sends no webhook, so the server only needs a secret nobody knows
   const secret = watch ? randomBytes(16).toString('hex') : (process.env.PUSHTAG_SECRET ?? '');
   if (secret.length < 16) fail('Set PUSHTAG_SECRET to at least 16 characters.');
 
@@ -117,23 +126,22 @@ async function main() {
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be 1 to 65535.');
 
-  // no --tag means no party, just you
   let party: ReturnType<typeof createParty> | undefined;
   if (values.tag) {
     party = createParty();
     if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1, 2 or 3.');
   }
 
-  // the branches this Mac makes noise for, empty means all of them
   const mine = values.branch ?? [];
 
   const onPush = async ({ repo, branch, pusher, commits, message, fullName, before, after }: Push) => {
     const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
     const title = `Push successful by ${pusher || 'someone'}`;
     const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
-    party?.alerts.push({ title, details, message, file, branches: [branch] });
+    party?.alerts.push({ title, details, message, file, branches: [branch], repo: fullName });
     if (!hears(mine, [branch])) return;
     await Promise.all([play(file, volume), notify(title, details, message)]);
+    afterAlert(fullName);
   };
 
   const onPullRequest = async ({ number, title, author, head, base, repo, action }: PullRequest) => {

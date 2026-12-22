@@ -17,7 +17,6 @@ export type Push = {
 
 type Party = ReturnType<typeof createParty>;
 
-// what your teammate's Mac calls, every request needs the join code
 function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerResponse) {
   function reply(status: number, data: unknown) {
     res.statusCode = status;

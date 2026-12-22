@@ -8,21 +8,19 @@ export const TAGS = [
 
 export const PR_SOUND = 'tags/winner.mp3';
 
-export type Alert = { title: string; details: string; message: string; file: string; branches: string[] };
+export type Alert = { title: string; details: string; message: string; file: string; branches: string[]; repo?: string };
 
-// an empty list means every branch
 export function hears(chosen: string[], branches: string[]) {
   return chosen.length === 0 || branches.some((name) => chosen.includes(name));
 }
 
 export function createParty() {
   const code = String(randomInt(1_000_000)).padStart(6, '0');
-  const members = new Map<string, string>(); // github username -> tag id
+  const members = new Map<string, string>();
   const alerts: Alert[] = [];
   let branches: string[] = [];
   const wrongGuesses = new Map<string, { count: number; lockedUntil: number }>();
 
-  // your own tag still counts as free, so you can rejoin or switch
   function freeTags(user: string) {
     const me = user.toLowerCase();
     return TAGS.filter((tag) => {

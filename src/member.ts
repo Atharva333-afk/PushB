@@ -5,7 +5,6 @@ import { play } from './player.js';
 
 const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3', PR_SOUND];
 
-// the host leaves their tunnel name in a public gist, so you only need the 6 digits
 export async function findTunnel(owner: string) {
   const res = await fetch(`https://api.github.com/users/${owner}/gists`, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`GitHub said ${res.status}`);
@@ -24,7 +23,6 @@ export async function findTunnel(owner: string) {
   return undefined;
 }
 
-// your side of the party, everything here talks to the host's Mac
 export function createMember(host: string, code: string, user: string) {
   const me = encodeURIComponent(user);
 
@@ -54,8 +52,7 @@ export function createMember(host: string, code: string, user: string) {
     return (await ask(`/party/alerts?after=${seen}`)) as Alert[];
   }
 
-  async function listen(volume: number, chosen: string[]) {
-    // skip whatever happened before you got here
+  async function listen(volume: number, chosen: string[], afterAlert: (repo?: string) => void) {
     let seen = (await alertsAfter(0)).length;
 
     while (true) {
@@ -67,6 +64,7 @@ export function createMember(host: string, code: string, user: string) {
           // only play sounds you already have, never any path the host sends
           const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
           await Promise.all([play(sound, volume), notify(alert.title, alert.details, alert.message)]);
+          afterAlert(alert.repo);
         }
       } catch (err) {
         console.error((err as Error).message);
