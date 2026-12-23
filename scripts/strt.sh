@@ -10,12 +10,12 @@ tag3=$PWD/tags/young-metro-dont-trust-you.mp3
 
 need() {
 	if ! command -v "$1" > /dev/null; then
-		echo "PushB needs $1. Install it with: brew install $1 (get brew at https://brew.sh)"
+		echo "PushB needs $1. Get it from $2 (or run: brew install $1)"
 		exit 1
 	fi
 }
 
-need node
+need node https://nodejs.org
 [ -x node_modules/.bin/tsx ] || npm install || exit 1
 
 if [ -t 0 ] && [ -t 1 ] && [ -z "$PUSHB_SCREEN" ]; then
@@ -114,8 +114,23 @@ if [ "$choice" != 1 ]; then
   exit 1
 fi
 
-need gh
-need cloudflared
+need gh https://cli.github.com
+need cloudflared https://github.com/cloudflare/cloudflared/releases
+
+log=$(mktemp)
+cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
+tunnel=$!
+
+tell_gist() {
+  echo "{\"files\":{\"pushtag-party.txt\":{\"content\":\"$1\"}}}" |
+    gh api -X PATCH gists/$gist --input - > /dev/null
+}
+
+close_party() {
+  kill $server $tunnel 2>/dev/null
+  [ "$gist" ] && tell_gist closed
+}
+trap close_party EXIT
 
 if ! gh auth token > /dev/null 2>&1; then
   gh auth login --hostname github.com --git-protocol https --web || exit 1
@@ -192,21 +207,6 @@ if [ "$folder" ] && ! git -C "$folder" remote -v | grep -qiE "[/:]${repo//./\\.}
 fi
 
 save_setup mode=1 "repo=$repo" "tag=$n" "${branch_args[@]/#/arg=}" "${sync_args[@]/#/arg=}"
-
-log=$(mktemp)
-cloudflared tunnel --url http://127.0.0.1:7875 > "$log" 2>&1 &
-tunnel=$!
-
-tell_gist() {
-  echo "{\"files\":{\"pushtag-party.txt\":{\"content\":\"$1\"}}}" |
-    gh api -X PATCH gists/$gist --input - > /dev/null
-}
-
-close_party() {
-  kill $server $tunnel 2>/dev/null
-  [ "$gist" ] && tell_gist closed
-}
-trap close_party EXIT
 
 for i in {1..30}; do
   url=$(grep -Eo 'https://[a-z0-9]+-[a-z0-9-]+\.trycloudflare\.com' "$log" | head -1)

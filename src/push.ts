@@ -8,19 +8,19 @@ const run = promisify(execFile);
 
 export const PUSH_HELP = '  /push                 commit your work and push it to GitHub';
 
-const STOP = new Error('stopped');
+export const STOP = new Error('stopped');
 const SAFE = 'Nothing was pushed. Your commits are still on this Mac.';
 const LOGIN_PAGE = 'https://github.com/login/device';
 
 type Sent = { name: string; branch: string; seen: boolean; done: string; late?: NodeJS.Timeout };
 
-const clean = (text: string) => text.replace(/\p{Cc}/gu, '');
+export const clean = (text: string) => text.replace(/\p{Cc}/gu, '');
 
-function count(n: number, word: string) {
+export function count(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-async function ask(question: string) {
+export async function ask(question: string) {
   console.log(question);
   const line = await new Promise<string>((done) => onNextLine(done));
   if (line === 'cancel' || line.startsWith('/')) throw STOP;
@@ -300,7 +300,7 @@ export function startPush(startFolder: string, watching = '') {
         busy = false;
       });
     return true;
-  }
+  }							
 
-  return { onLine, confirm };
+  return { onLine, confirm, folder: () => folder };
 }

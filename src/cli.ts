@@ -11,6 +11,7 @@ import { notify } from './notify.js';
 import { createParty, hears, PR_SOUND } from './party.js';
 import { play } from './player.js';
 import { watchRepo, type PullRequest } from './poll.js';
+import { PR_HELP, startPr } from './pr.js';
 import { PUSH_HELP, startPush } from './push.js';
 import { createWebhookServer, type Push } from './server.js';
 import { sync } from './sync.js';
@@ -23,6 +24,7 @@ const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0
        pushtag join <6 digit code> --owner <github name of the host> [--volume 0.8]
        add --folder <your copy of the repo> to update it after a push, --warn-only to just be told
        while it runs, type /push to commit and push that folder (or the one you started in)
+       and /pr to open a pull request for the branch that folder is on
 
 serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
 --watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every 3 minutes.`;
@@ -118,14 +120,15 @@ async function main() {
 
   const folder = values.folder;
   const pushes = startPush(folder ?? process.env.PUSHB_FROM ?? process.cwd(), values.watch);
+  const prs = startPr(pushes.folder);
   const afterAlert = (repo?: string, branch?: string) => {
     if (repo && branch) pushes.confirm(repo, branch);
     if (folder && repo && branch) void sync(folder, repo, branch, !values['warn-only']);
   };
   const readCommands = () => {
-    console.log('Type /push to commit your work and push it.');
+    console.log('Type /push to commit your work and push it, or /pr to open a pull request.');
     readBox((line) => {
-      if (!pushes.onLine(line) && line) console.log(PUSH_HELP);
+      if (!pushes.onLine(line) && !prs.onLine(line) && line) console.log(`${PUSH_HELP}\n${PR_HELP}`);
     });
   };
 
