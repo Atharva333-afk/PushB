@@ -4,12 +4,14 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
+import { readBox } from './box.js';
 import { diffTag } from './diff.js';
 import { createMember, findTunnel } from './member.js';
 import { notify } from './notify.js';
 import { createParty, hears, PR_SOUND } from './party.js';
 import { play } from './player.js';
 import { watchRepo, type PullRequest } from './poll.js';
+import { PUSH_HELP, startPush } from './push.js';
 import { createWebhookServer, type Push } from './server.js';
 import { sync } from './sync.js';
 import { VERSION } from './version.js';
@@ -20,6 +22,7 @@ const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0
        pushtag serve --watch <owner/repo> --sound <file>    (a public repo that is not yours)
        pushtag join <6 digit code> --owner <github name of the host> [--volume 0.8]
        add --folder <your copy of the repo> to update it after a push, --warn-only to just be told
+       while it runs, type /push to commit and push that folder (or the one you started in)
 
 serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
 --watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every 3 minutes.`;
@@ -47,7 +50,7 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
 
 type Setup = { user?: string; tag?: string; branch?: string[]; save?: string };
 
-async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string, branch?: string) => void, setup: Setup) {
+async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string, branch?: string) => void, readCommands: () => void, setup: Setup) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -76,6 +79,7 @@ async function joinParty(code: string, owner: string, volume: number, afterAlert
   }
 
   console.log('You are in. Ctrl+C to leave.');
+  readCommands();
   await member.listen(volume, chosen, afterAlert);
 }
 
@@ -113,12 +117,20 @@ async function main() {
   if (!(volume >= 0 && volume <= 1)) fail('--volume must be between 0 and 1 (0.8 is 80%).');
 
   const folder = values.folder;
+  const pushes = startPush(folder ?? process.env.PUSHB_FROM ?? process.cwd(), values.watch);
   const afterAlert = (repo?: string, branch?: string) => {
+    if (repo && branch) pushes.confirm(repo, branch);
     if (folder && repo && branch) void sync(folder, repo, branch, !values['warn-only']);
+  };
+  const readCommands = () => {
+    console.log('Type /push to commit your work and push it.');
+    readBox((line) => {
+      if (!pushes.onLine(line) && line) console.log(PUSH_HELP);
+    });
   };
 
   if (positionals[0] === 'join') {
-    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, values);
+    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, readCommands, values);
   }
   if (positionals[0] !== 'serve') return fail(USAGE);
 
@@ -166,6 +178,7 @@ async function main() {
   server.listen(port, values.host, () => {
     console.log(`Listening on http://${values.host}:${port}/webhook/github`);
     if (party) console.log(`Party code: ${party.code}`);
+    readCommands();
   });
 
   if (watch) {

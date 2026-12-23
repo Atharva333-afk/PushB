@@ -1,5 +1,6 @@
 #!/bin/bash
 
+export PUSHB_FROM=${PUSHB_FROM:-$PWD}
 
 cd "$(dirname "$0")/.."
 
@@ -219,7 +220,7 @@ fi
 
 export GITHUB_TOKEN=$(gh auth token)
 
-./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" "${branch_args[@]}" "${sync_args[@]}" &
+./node_modules/.bin/tsx src/cli.ts serve --sound "$sound" --port 7875 --user "$user" --tag "$n" --watch "$repo" "${branch_args[@]}" "${sync_args[@]}" <&0 &
 server=$!
 sleep 1
 if ! kill -0 $server 2>/dev/null; then
