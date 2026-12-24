@@ -15,7 +15,7 @@ import { PR_HELP, startPr } from './pr.js';
 import { PUSH_HELP, startPush } from './push.js';
 import { createWebhookServer, type Push } from './server.js';
 import { STATUS_HELP, startStatus } from './status.js';
-import { sync } from './sync.js';
+import { sync, warn } from './sync.js';
 import { VERSION } from './version.js';
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
@@ -127,6 +127,7 @@ async function main() {
   const afterAlert = (repo?: string, branch?: string) => {
     if (repo && branch) pushes.confirm(repo, branch);
     if (folder && repo && branch) void sync(folder, repo, branch, !values['warn-only']);
+    if (!folder && repo && branch) void warn(pushes.folder(), repo, branch);
   };
   const readCommands = () => {
     console.log('Type /push to push your work, /pr to open a pull request, or /status to see every branch.');

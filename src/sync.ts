@@ -1,18 +1,7 @@
-import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
-import { promisify } from 'node:util';
 import { notify } from './notify.js';
+import { git, repoName } from './repo.js';
 
-const run = promisify(execFile);
-
-async function git(folder: string, ...args: string[]) {
-  // only the fetch may be cut off, killing git while it writes files would leave a mess
-  const { stdout } = await run('git', ['-C', folder, ...args], {
-    timeout: args[0] === 'fetch' ? 30_000 : 0,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-  });
-  return stdout;
-}
 
 async function fileList(folder: string, ...args: string[]) {
   return (await git(folder, ...args, '-z')).split('\0').filter(Boolean);
@@ -48,35 +37,32 @@ async function overlap(folder: string, branch: string) {
   if (email === myEmail.trim() || upstream.trim() === theirs) return;
   if ((await git(folder, 'rev-list', '--count', `HEAD..${theirs}`)).trim() === '0') return;
 
-  const main = (await git(folder, 'rev-parse', '--abbrev-ref', 'origin/HEAD')).trim();
-  const base = theirs === main ? 'HEAD' : main;
+  const main = (await git(folder, 'rev-parse', '--abbrev-ref', 'origin/HEAD').catch(() => '')).trim();
+  const base = !main || theirs === main ? 'HEAD' : main;
   const changed = await fileList(folder, 'diff', '--name-only', '--no-renames', `${base}...${theirs}`);
   const mine = [
-    ...(await fileList(folder, 'diff', '--name-only', '--no-renames', `${main}...HEAD`)),
+    ...(await fileList(folder, 'diff', '--name-only', '--no-renames', `${main || theirs}...HEAD`)),
     ...(await uncommitted(folder)),
   ];
   const both = changed.filter((file) => mine.includes(file));
   if (both.length > 0) return `${who} changed ${both.join(', ')} on ${branch}, and so did you.`;
 }
 
+async function sameRepo(folder: string, repo: string) {
+  const url = await git(folder, 'ls-remote', '--get-url').catch(() => '');
+  return repoName(url) === repo.toLowerCase();
+}
 
 async function check(folder: string, repo: string, branch: string, update: boolean) {
   const top = (await git(folder, 'rev-parse', '--show-toplevel')).trim();
-
-  const url = (await git(top, 'ls-remote', '--get-url')).trim().replace(/(\.git)?\/?$/, '').toLowerCase();
-  const name = repo.toLowerCase();
-  if (!url.endsWith(`/${name}`) && !url.endsWith(`:${name}`)) {
-    throw new Error(`it is not a copy of ${repo}, so it was left alone`);
-  }
+  if (!(await sameRepo(top, repo))) throw new Error(`it is not a copy of ${repo}, so it was left alone`);
 
   await git(top, 'fetch', '--quiet', '--prune');
 
   const warning = await overlap(top, branch);
   if (warning) return warning;
 
-  const counts = await git(top, 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}').catch(() => {
-    throw new Error('this branch is not on GitHub yet, so there is nothing to compare');
-  });
+  const counts = await git(top, 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}').catch(() => '');
   const [ahead = 0, behind = 0] = counts.split('\t').map(Number);
   if (behind === 0) return;
 
@@ -116,4 +102,8 @@ export function sync(folder: string, repo: string, branch: string, update: boole
     }
   });
   return last;
+}
+
+export async function warn(folder: string, repo: string, branch: string) {
+  if (await sameRepo(folder, repo)) await sync(folder, repo, branch, false);
 }

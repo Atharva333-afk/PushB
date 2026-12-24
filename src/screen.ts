@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { playIntro } from './intro.js';
+import { fit, unpack } from './panel.js';
 import { VERSION } from './version.js';
 
 const SKIN = '196;139;102';
@@ -12,7 +13,7 @@ const FACE = [
   'ssss▐█▌ssssss▐█▌ssss',
   'ssssssssssssssssssss',
   'ssssssssssssssssssss',
-  'ssssss\▁▁/▔▔\sssssss',
+  'ssssss ▁▁/▔▔ sssssss',
   '.ssssssssssssssssss.',
   '...ssssssssssssss...',
   '.....ssssssssss.....',
@@ -41,21 +42,27 @@ let hint = '';
 let playing = true;
 let stopping = false;
 let stopped = false;
+let graph: string[] = [];
+let held = '';
 
 function draw() {
   if (playing) return;
 
   const { columns, rows } = process.stdout;
   const room = Math.max(rows - 4, 1);
+  const inside = graph.slice(0, Math.max(Math.floor(room / 2) - 2, 0)).map((line) => `│ ${fit(line, columns - 4)}\x1b[0m │`);
+  const lid = `╭ branches ${'─'.repeat(Math.max(columns - 12, 0))}╮`;
+  const panel = inside.length > 0 ? [lid, ...inside, `╰${'─'.repeat(columns - 2)}╯`] : [];
+  const left = room - panel.length;
   const piece = new RegExp(`.{1,${columns}}`, 'gu');
   const text = output.split('\n').flatMap((line) => line.match(piece) ?? ['']);
-  const body = [...HEAD, '', ...text].slice(-room);
-  while (body.length < room) body.push('');
+  const body = [...HEAD, '', ...text].slice(-left);
+  while (body.length < left) body.push('');
 
   const typed = `> ${input}`.slice(-(columns - 5));
   const bar = '─'.repeat(columns - 2);
   const box = [`╭${bar}╮`, `│ ${typed.padEnd(columns - 4)} │`, `╰${bar}╯`];
-  const screen = [...body, ...box, `\x1b[2m${hint}\x1b[0m`];
+  const screen = [...panel, ...body, ...box, `\x1b[2m${hint}\x1b[0m`];
   // wiping a line after writing it would take the last column with it
   const page = screen.map((line) => `\x1b[K${line}`).join('\n');
   process.stdout.write(`\x1b[H${page}\x1b[${rows - 2};${typed.length + 3}H`);
@@ -65,6 +72,13 @@ function print(text: string) {
   const clean = text.replace(/\x1b\[[\d;?]*[A-Za-z]|(?!\n)\p{Cc}/gu, '');
   output = (output + clean).slice(-20_000);
   draw();
+}
+
+function hear(data: string) {
+  const got = unpack(held + data);
+  held = got.held;
+  if (got.lines) graph = got.lines;
+  print(got.text);
 }
 
 function onKeys(keys: string) {
@@ -110,7 +124,7 @@ process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1
 const script = spawn('bash', ['scripts/strt.sh', ...process.argv.slice(2)], {
   env: { ...process.env, PUSHB_SCREEN: '1' },
 });
-script.stdout.setEncoding('utf8').on('data', print);
+script.stdout.setEncoding('utf8').on('data', hear);
 script.stderr.setEncoding('utf8').on('data', print);
 script.on('close', () => {
   if (stopping) process.exit();
