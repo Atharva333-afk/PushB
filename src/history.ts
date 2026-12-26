@@ -86,7 +86,7 @@ async function contributors(top: string) {
 async function branches(top: string) {
   const format = [
     '%(refname:short)',
-    '%(objectname:short)'
+    '%(objectname:short)',
     '%(committerdate:iso-strict)',
     '%(upstream:track)',
     '%(subject)',
@@ -134,7 +134,7 @@ async function dump(top: string, fd: number, args: string[]) {
 
     let error = '';
 
-    job.stderr.on('data', (chunk) => {
+    job.stderr?.on('data', (chunk) => {
       error += chunk.toString();
     });
 
@@ -235,9 +235,32 @@ export function startHistory(folder: () => string) {
         ]);
 
         await section('UNSTAGED CHANGES');
-        awaitduptop.fd
-          diff--sttat'',
+        await dump(top, output.fd, [
+          'diff', '--stat', '--patch',
+          '--no-ext-diff', '--no-textconv',
+        ]);
+      }
+      console.log(`Saved to ${file}`);
+    } finally {
+      await output.close();
+    }
+  }
 
-fbu
-      )
+  function onLine(line: string) {
+    if (line.split(/\s+/)[0] !== '/history') return false;
 
+    if (busy) {
+      console.log('The last /history is still going.');
+      return true;
+    }
+    busy = true;
+    work(line)
+      .catch((err) => console.log(`/history stopped: ${why(err)}`))
+      .finally(() => {
+        busy = false;
+      });
+    return true;
+  }
+
+  return { onLine };
+}

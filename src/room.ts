@@ -69,11 +69,13 @@ export function onRoomLine(line: string, isHost: boolean) {
       console.log(ROOM_HELP);
   }
 
-   true;
-
-export function roomAlert(aler  return { ...alert, silent: roomMuted };
+  return true;
 }
 
-export asyncplayAlert(:lert,numer {
+export function roomAlert(alert: Alert): Alert {
+  return { ...alert, silent: roomMuted };
+}
 
-}}
+export async function playAlert(alert: Alert, volume: number) {
+  if (!alert.silent) await play(alert.file, volume);
+}
