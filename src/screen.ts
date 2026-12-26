@@ -1,39 +1,11 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { playIntro } from './intro.js';
-import { fit, unpack } from './panel.js';
-import { VERSION } from './version.js';
+import { unpack } from './panel.js';
+import { NAMES, showsPictures } from './UI/basicui.js';
+import { frame, iconAt, measure, readKeys } from './UI/layout.js';
 
-const SKIN = '196;139;102';
-const WHITE = '255;255;255';
-const FACE = [
-  '.....ssssssssss.....',
-  '...ssssssssssssss...',
-  '.ss▂▄▄▄ssssss▄ ▄▂ss.',
-  'sssswwwsssssswwwssss',
-  'ssss▐█▌ssssss▐█▌ssss',
-  'ssssssssssssssssssss',
-  'ssssssssssssssssssss',
-  'ssssss ▁▁/▔▔ sssssss',
-  '.ssssssssssssssssss.',
-  '...ssssssssssssss...',
-  '.....ssssssssss.....',
-];
-
-// Terminal.app draws characters a shade off, so skin is always whole blocks
-const HEAD = FACE.map((row) => {
-  let line = '  ';
-  for (const cell of row) {
-    if (cell === '.') line += ' ';
-    else if (cell === 's') line += `\x1b[48;2;${SKIN}m \x1b[0m`;
-    else if (cell === 'w') line += `\x1b[48;2;${WHITE}m \x1b[0m`;
-    else if ('▐█▌'.includes(cell)) line += `\x1b[48;2;${WHITE};38;2;64;34;15m${cell}\x1b[0m`;
-    else line += `\x1b[48;2;${SKIN};38;2;0;0;0m${cell}\x1b[0m`;
-  }
-  return line;
-});
-HEAD[4] += `  \x1b[1mPushB\x1b[0m ${VERSION}`;
-HEAD[5] += '  \x1b[2mCtrl+C twice to quit\x1b[0m';
-
+const run = promisify(execFile);
 const AGAIN = 'Press Ctrl+C again to quit.';
 
 let output = '';
@@ -43,29 +15,55 @@ let playing = true;
 let stopping = false;
 let stopped = false;
 let graph: string[] = [];
-let held = '';
+let heldOutput = '';
+let heldKeys = '';
+let open = -1;
+let pictures = false;
+let github = false;
+let wifi = false;
+let shown: string[] = [];
+
+function home(width: number, height: number) {
+  const lines = graph.slice(0, Math.max(Math.floor(height / 2) - 2, 0));
+  const branches = lines.length > 0 ? ['\x1b[1mBranches\x1b[0m', ...lines, ''] : [];
+  const piece = new RegExp(`.{1,${width}}`, 'gu');
+  const text = output.split('\n').flatMap((line) => line.match(piece) ?? ['']);
+  return [...branches, ...text.slice(branches.length - height)];
+}
 
 function draw() {
   if (playing) return;
 
   const { columns, rows } = process.stdout;
-  const room = Math.max(rows - 4, 1);
-  const inside = graph.slice(0, Math.max(Math.floor(room / 2) - 2, 0)).map((line) => `│ ${fit(line, columns - 4)}\x1b[0m │`);
-  const lid = `╭ branches ${'─'.repeat(Math.max(columns - 12, 0))}╮`;
-  const panel = inside.length > 0 ? [lid, ...inside, `╰${'─'.repeat(columns - 2)}╯`] : [];
-  const left = room - panel.length;
-  const piece = new RegExp(`.{1,${columns}}`, 'gu');
-  const text = output.split('\n').flatMap((line) => line.match(piece) ?? ['']);
-  const body = [...HEAD, '', ...text].slice(-left);
-  while (body.length < left) body.push('');
+  const { step, width, height } = measure(columns, rows, pictures);
+  let tip = 'Press Ctrl+C twice to quit.';
+  if (step > 0) tip = 'Click an icon or press Tab to open it, Esc goes home.';
+  if (hint) tip = hint;
+  if (stopped) tip = 'PushB stopped. Press any key to close.';
 
-  const typed = `> ${input}`.slice(-(columns - 5));
-  const bar = '─'.repeat(columns - 2);
-  const box = [`╭${bar}╮`, `│ ${typed.padEnd(columns - 4)} │`, `╰${bar}╯`];
-  const screen = [...panel, ...body, ...box, `\x1b[2m${hint}\x1b[0m`];
-  // wiping a line after writing it would take the last column with it
-  const page = screen.map((line) => `\x1b[K${line}`).join('\n');
-  process.stdout.write(`\x1b[H${page}\x1b[${rows - 2};${typed.length + 3}H`);
+  const body = home(width, height);
+  const { lines, drawn } = frame(columns, rows, pictures, { open, github, wifi, body, input, tip });
+  const next = [...lines.map((line, i) => `\x1b[${i + 1}H${line}`), ...drawn];
+  const changed = next.filter((part, i) => part !== shown[i]).join('');
+
+  if (changed) process.stdout.write(changed + next[lines.length - 3]);
+  shown = next;
+}
+
+function redrawAll() {
+  if (playing) return;
+  shown = [];
+  process.stdout.write('\x1b[2J');
+  draw();
+}
+
+async function checkConnection() {
+  const yes = () => true;
+  const no = () => false;
+  wifi = await fetch('https://github.com', { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(yes, no);
+  github = wifi && (await run('gh', ['api', 'rate_limit', '--silent'], { timeout: 10_000 }).then(yes, no));
+  draw();
+  setTimeout(checkConnection, 10_000);
 }
 
 function print(text: string) {
@@ -75,48 +73,58 @@ function print(text: string) {
 }
 
 function hear(data: string) {
-  const got = unpack(held + data);
-  held = got.held;
+  const got = unpack(heldOutput + data);
+  heldOutput = got.held;
   if (got.lines) graph = got.lines;
   print(got.text);
 }
 
-function onKeys(keys: string) {
-  if (keys.startsWith('\x1b')) return;
-  if (stopped) process.exit();
+function quit() {
+  if (stopping || stopped) process.exit();
+  if (hint !== AGAIN) {
+    hint = AGAIN;
+    return;
+  }
+  stopping = true;
+  hint = 'Closing...';
 
+  process.kill(0, 'SIGINT');
+}
+
+function press(key: string) {
   if (playing) {
     skipIntro();
-    if (keys !== '\x03') return;
+    if (key !== 'quit') return;
   }
+  if (key === 'quit') return quit();
 
-  if (keys === '\x03') {
-    if (stopping) process.exit();
-    if (hint === AGAIN) {
-      stopping = true;
-      hint = 'Closing...';
-      // like a real Ctrl+C, this reaches everything PushB started
-      process.kill(0, 'SIGINT');
-    } else {
-      hint = AGAIN;
-    }
-    return draw();
-  }
-
+  if (key === 'up' || key === 'down') return;
   hint = '';
-  for (const key of keys) {
-    if (key === '\r') {
-      script.stdin.write(`${input}\n`);
-      print(`${input}\n`);
-      input = '';
-    } else if (key === '\x7f') {
-      input = input.slice(0, -1);
-    } else if (key >= ' ') {
-      input += key;
-    }
+
+  if (key.startsWith('click ')) {
+    const [, x, y] = key.split(' ').map(Number);
+    const icon = iconAt(process.stdout.columns, process.stdout.rows, pictures, x!, y!);
+    if (icon >= 0) open = icon === open ? -1 : icon;
+  } else if (stopped) {
+    process.exit();
+  } else if (key === 'tab') {
+    open = (open + 1) % NAMES.length;
+  } else if (key === 'shift-tab') {
+    open = open > 0 ? open - 1 : NAMES.length - 1;
+  } else if (key === 'back') {
+    if (input) input = '';
+    else open = -1;
+  } else if (key === 'enter') {
+    script.stdin.write(`${input}\n`);
+    print(`${input}\n`);
+    input = '';
+  } else if (key === 'delete') {
+    input = [...input].slice(0, -1).join('');
+  } else {
+    input += key;
   }
-  draw();
 }
+
 
 process.stdout.write('\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1006h');
 process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?1049l'));
@@ -124,21 +132,33 @@ process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1
 const script = spawn('bash', ['scripts/strt.sh', ...process.argv.slice(2)], {
   env: { ...process.env, PUSHB_SCREEN: '1' },
 });
+script.stdin.on('error', () => {});
 script.stdout.setEncoding('utf8').on('data', hear);
 script.stderr.setEncoding('utf8').on('data', print);
 script.on('close', () => {
   if (stopping) process.exit();
   stopped = true;
-  hint = 'PushB stopped. Press any key to close.';
   draw();
 });
 
-process.stdin.setRawMode(true).on('data', (data) => onKeys(String(data)));
-process.stdout.on('resize', draw);
-// the kill above reaches this process too
+process.stdin.setRawMode(true).setEncoding('utf8');
+process.stdin.on('data', (data) => {
+  const text = heldKeys + data;
+  if (!pictures && showsPictures(text)) {
+    pictures = true;
+    redrawAll();
+  }
+  const { keys, held } = readKeys(text);
+  heldKeys = held;
+  keys.forEach(press);
+  draw();
+});
+process.stdout.on('resize', redrawAll);
+process.stdout.write('\x1b[c');
+void checkConnection();
 process.on('SIGINT', () => {});
 
 const skipIntro = playIntro(() => {
   playing = false;
-  draw();
-});
+  redrawAll();
+});4
