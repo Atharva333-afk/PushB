@@ -23,7 +23,7 @@ function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerRe
     res.end(JSON.stringify(data));
   }
 
-    const who = String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress);
+  const who = String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress);
   const answer = party.checkCode(String(req.headers['x-party-code'] ?? ''), who);
   if (answer === 'locked') return reply(429, { error: 'too many wrong codes, wait a minute' });
   if (answer === 'wrong') return reply(401, { error: 'wrong code' });
@@ -39,6 +39,10 @@ function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerRe
     const tag = url.searchParams.get('tag') ?? '';
     if (!user || !party.join(user, tag)) return reply(409, { error: 'that tag is not free' });
     return reply(200, { joined: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/party/people') {
+    return reply(200, party.people());
   }
 
   if (req.method === 'GET' && url.pathname === '/party/branches') {

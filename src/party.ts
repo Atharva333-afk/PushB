@@ -14,7 +14,7 @@ export function hears(chosen: string[], branches: string[]) {
   return chosen.length === 0 || branches.some((name) => chosen.includes(name));
 }
 
-export function createParty() {
+export function createParty(changed = () => {}) {
   const code = String(randomInt(1_000_000)).padStart(6, '0');
   const members = new Map<string, string>();
   const alerts: Alert[] = [];
@@ -31,8 +31,14 @@ export function createParty() {
 
   function join(user: string, tagId: string) {
     const free = freeTags(user).some((tag) => tag.id === tagId);
-    if (free) members.set(user.toLowerCase(), tagId);
-    return free;
+    if (!free) return false;
+    members.set(user.toLowerCase(), tagId);
+    changed();
+    return true;
+  }
+
+  function people() {
+    return [...members].map(([name, tag]) => ({ name, tag }));
   }
 
   function tagFor(user: string) {
@@ -70,5 +76,5 @@ export function createParty() {
     return 'wrong';
   }
 
-  return { code, alerts, freeTags, join, tagFor, setBranches, listBranches, checkCode };
+  return { code, alerts, freeTags, join, people, tagFor, setBranches, listBranches, checkCode };
 }
