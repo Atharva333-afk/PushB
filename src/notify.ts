@@ -12,7 +12,7 @@ export async function notify(title: string, subtitle: string, message: string) {
   // names and commit messages come from other people, so drop control characters
   const clean = (text: string) => text.replace(/\p{Cc}/gu, '');
   const time = new Date().toLocaleTimeString();
-  console.log(`\n${time}  ${clean(title)}\n  ${subtitle}\n  ${clean(message)}`);
+  console.log(`\n${time}  ${clean(title)}\n  ${clean(subtitle)}\n  ${clean(message)}`);
 
   await run('osascript', ['-e', script, title, subtitle, message]);
 }

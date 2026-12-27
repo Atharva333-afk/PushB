@@ -6,17 +6,23 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { readBox } from './box.js';
 import { diffTag } from './diff.js';
+import { GRAPH_HELP, startGraph } from './graph.js';
+import { HISTORY_HELP, startHistory } from './history.js';
+import { heard, live, tell } from './live.js';
 import { createMember, findTunnel } from './member.js';
 import { notify } from './notify.js';
-import { createParty, hears, PR_SOUND } from './party.js';
-import { play } from './player.js';
+import { createParty, hears, PR_SOUND, type Alert } from './party.js';
 import { watchRepo, type PullRequest } from './poll.js';
 import { PR_HELP, startPr } from './pr.js';
 import { PUSH_HELP, startPush } from './push.js';
+import { onQuietLine, QUIET_HELP } from './quiet.js';
+import { onRoomLine, playAlert, ROOM_HELP, roomAlert } from './room.js';
 import { createWebhookServer, type Push } from './server.js';
 import { STATUS_HELP, startStatus } from './status.js';
 import { sync, warn } from './sync.js';
 import { VERSION } from './version.js';
+
+const HELP = [PUSH_HELP, PR_HELP, STATUS_HELP, GRAPH_HELP, HISTORY_HELP, QUIET_HELP, ROOM_HELP].join('\n');
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
        pushtag serve ... --user <github name> --tag <1|2|3> (host a party)
@@ -27,6 +33,7 @@ const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0
        while it runs, type /push to commit and push that folder (or the one you started in)
        and /pr to open a pull request for the branch that folder is on
        and /status to see every branch, who committed last, and whether you are behind
+       and /graph to show or hide a live picture of every branch
 
 serve needs PUSHTAG_SECRET set to the secret you gave GitHub (at least 16 characters).
 --watch needs no secret. Set GITHUB_TOKEN to look every 2.5 seconds instead of every 3 minutes.`;
@@ -73,6 +80,7 @@ async function joinParty(code: string, owner: string, volume: number, afterAlert
   const saved = free.find((tag) => tag.id === setup.tag);
   const tagId = saved?.id ?? (await terminal.question(`Tag? ${choices} `)).trim();
   await member.join(tagId);
+  tell({ user, host: owner, code, tag: tagId });
 
   const chosen = setup.tag ? (setup.branch ?? []) : await pickBranches(terminal, await member.branches());
   terminal.close();
@@ -124,15 +132,26 @@ async function main() {
   const pushes = startPush(folder ?? process.env.PUSHB_FROM ?? process.cwd(), values.watch);
   const prs = startPr(pushes.folder);
   const status = startStatus(pushes.folder);
+  const graph = startGraph(pushes.folder);
+  const history = startHistory(pushes.folder);
+  tell({ volume, folder: pushes.folder() });
+
   const afterAlert = (repo?: string, branch?: string) => {
     if (repo && branch) pushes.confirm(repo, branch);
-    if (folder && repo && branch) void sync(folder, repo, branch, !values['warn-only']);
-    if (!folder && repo && branch) void warn(pushes.folder(), repo, branch);
+    let checked = Promise.resolve();
+    if (folder && repo && branch) checked = sync(folder, repo, branch, !values['warn-only']);
+    if (!folder && repo && branch) checked = warn(pushes.folder(), repo, branch);
+    void checked.then(() => graph.redraw());
   };
+
   const readCommands = () => {
-    console.log('Type /push to push your work, /pr to open a pull request, or /status to see every branch.');
+    console.log('Type /push to push your work, /pr to open a pull request, /status to see every branch, or /graph for a live picture.');
+    tell({ ready: true });
     readBox((line) => {
-      if (!pushes.onLine(line) && !prs.onLine(line) && !status.onLine(line) && line) console.log(`${PUSH_HELP}\n${PR_HELP}\n${STATUS_HELP}`);
+      const known = [pushes, prs, status, graph, history].some((part) => part.onLine(line));
+      if (live.folder !== pushes.folder()) tell({ folder: pushes.folder() });
+      if (known || onQuietLine(line) || onRoomLine(line, live.hosting)) return;
+      if (line) console.log(HELP);
     });
   };
 
@@ -158,26 +177,35 @@ async function main() {
   if (values.tag) {
     party = createParty();
     if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1, 2 or 3.');
+    tell({ hosting: true, user: values.user, host: values.user, code: party.code, tag: values.tag, repo: watch ?? '' });
   }
 
   const mine = values.branch ?? [];
+
+  const announce = async (found: Alert) => {
+    const alert = roomAlert(found);
+    party?.alerts.push(alert);
+    heard(alert);
+    if (!hears(mine, alert.branches)) return;
+    await Promise.all([playAlert(alert, volume), notify(alert.title, alert.details, alert.message)]);
+  };
 
   const onPush = async ({ repo, branch, pusher, commits, message, fullName, before, after }: Push) => {
     const details = `${repo} · ${branch} · ${commits} commit${commits === 1 ? '' : 's'}`;
     const title = `Push successful by ${pusher || 'someone'}`;
     const file = (await diffTag(fullName, before, after)) ?? party?.tagFor(pusher) ?? sound;
-    party?.alerts.push({ title, details, message, file, branches: [branch], repo: fullName });
-    if (hears(mine, [branch])) await Promise.all([play(file, volume), notify(title, details, message)]);
+    await announce({ title, details, message, file, branches: [branch], repo: fullName });
     afterAlert(fullName, branch);
   };
 
   const onPullRequest = async ({ number, title, author, head, base, repo, action }: PullRequest) => {
-    const alertTitle = `Pull request ${action} by ${author}`;
-    const details = `${repo} · ${head} → ${base}`;
-    const message = `#${number} ${title}`;
-    party?.alerts.push({ title: alertTitle, details, message, file: PR_SOUND, branches: [head, base] });
-    if (!hears(mine, [head, base])) return;
-    await Promise.all([play(PR_SOUND, volume), notify(alertTitle, details, message)]);
+    await announce({
+      title: `Pull request ${action} by ${author}`,
+      details: `${repo} · ${head} → ${base}`,
+      message: `#${number} ${title}`,
+      file: PR_SOUND,
+      branches: [head, base],
+    });
   };
 
   const server = createWebhookServer({ secret, party, onPush });

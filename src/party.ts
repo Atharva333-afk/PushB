@@ -8,7 +8,7 @@ export const TAGS = [
 
 export const PR_SOUND = 'tags/winner.mp3';
 
-export type Alert = { title: string; details: string; message: string; file: string; branches: string[]; repo?: string };
+export type Alert = { title: string; details: string; message: string; file: string; branches: string[]; repo?: string; silent?: boolean };
 
 export function hears(chosen: string[], branches: string[]) {
   return chosen.length === 0 || branches.some((name) => chosen.includes(name));

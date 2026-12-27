@@ -43,6 +43,11 @@ export async function git(folder: string, ...args: string[]) {
   return (await start(folder, args)).stdout.trim();
 }
 
+export async function gh(folder: string, ...args: string[]) {
+  const { stdout } = await run('gh', args, { cwd: folder, timeout: 30_000, maxBuffer: 50 * 1024 * 1024 });
+  return stdout.trim();
+}
+
 export function repoName(url: string) {
   const parts = url.replace(/(\.git)?\/*$/, '').split(/[/:]/);
   return parts.slice(-2).join('/').toLowerCase();

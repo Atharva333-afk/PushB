@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { heard, tell, type Member } from './live.js';
 import { notify } from './notify.js';
 import { hears, PR_SOUND, TAGS, type Alert } from './party.js';
 import { play } from './player.js';
+import { clean } from './push.js';
 
 const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3', PR_SOUND];
 
@@ -32,8 +34,9 @@ export function createMember(host: string, code: string, user: string) {
       headers: { 'x-party-code': code },
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) throw new Error(`party said ${res.status}: ${await res.text()}`);
-    return res.json();
+    const text = clean(await res.text());
+    if (!res.ok) throw new Error(`party said ${res.status}: ${text}`);
+    return JSON.parse(text, (_, value) => (typeof value === 'string' ? clean(value) : value));
   }
 
   async function freeTags() {
@@ -48,25 +51,35 @@ export function createMember(host: string, code: string, user: string) {
     return (await ask('/party/branches')) as string[];
   }
 
+  async function people() {
+    return (await ask('/party/people')) as Member[];
+  }
+
   async function alertsAfter(seen: number) {
     return (await ask(`/party/alerts?after=${seen}`)) as Alert[];
   }
 
   async function listen(volume: number, chosen: string[], afterAlert: (repo?: string, branch?: string) => void) {
     let seen = (await alertsAfter(0)).length;
+    let members: Member[] = [];
 
     while (true) {
       await sleep(2000);
       try {
         for (const alert of await alertsAfter(seen)) {
           seen++;
+          heard(alert);
           if (hears(chosen, alert.branches)) {
             // only play sounds you already have, never any path the host sends
             const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
-            await Promise.all([play(sound, volume), notify(alert.title, alert.details, alert.message)]);
+            await Promise.all([alert.silent || play(sound, volume), notify(alert.title, alert.details, alert.message)]);
           }
           afterAlert(alert.repo, alert.branches[0]);
         }
+
+        const now = await people().catch(() => members);
+        if (JSON.stringify(now) !== JSON.stringify(members)) tell({ members: now });
+        members = now;
       } catch (err) {
         console.error((err as Error).message);
       }

@@ -1,14 +1,19 @@
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 import { playIntro } from './intro.js';
+import { live as nothingYet, type Live } from './live.js';
 import { unpack } from './panel.js';
+import { gh, why } from './repo.js';
 import { NAMES, showsPictures } from './UI/basicui.js';
 import { frame, iconAt, measure, readKeys } from './UI/layout.js';
+import { createPulls } from './UI/pulls.js';
+import type { App, Section } from './UI/section.js';
+import { bold, red, wrap } from './UI/text.js';
 
-const run = promisify(execFile);
 const AGAIN = 'Press Ctrl+C again to quit.';
 
+let live: Live = nothingYet;
 let output = '';
+let fresh = '';
 let input = '';
 let hint = '';
 let playing = true;
@@ -17,18 +22,79 @@ let stopped = false;
 let graph: string[] = [];
 let heldOutput = '';
 let heldKeys = '';
-let open = -1;
+let opened = -1;
+let picked = '';
 let pictures = false;
 let github = false;
 let wifi = false;
 let shown: string[] = [];
 
+const app: App = {
+  live: () => live,
+  folder: () => picked || live.folder || process.env.PUSHB_FROM || process.cwd(),
+  openFolder(path) {
+    picked = path;
+    if (live.ready) say(`/folder ${path}`);
+    void refresh();
+  },
+  send(line) {
+    if (live.ready) say(line);
+    else app.hint(`Once you are in a party, press Esc and type ${line}.`);
+  },
+  hint(text) {
+    hint = text;
+    draw();
+  },
+  redraw: draw,
+};
+
+const sections: (Section | undefined)[] = [undefined, undefined, createPulls(app)];
+const loading = new Set<Section>();
+const again = new Set<Section>();
+const failed = new Map<Section, string>();
+
+async function refresh() {
+  const section = sections[opened];
+  if (!section?.load) return;
+  again.add(section);
+  if (loading.has(section)) return;
+
+  loading.add(section);
+  while (again.delete(section)) {
+    try {
+      await section.load();
+      failed.delete(section);
+    } catch (err) {
+      failed.set(section, why(err));
+    }
+    draw();
+  }
+  loading.delete(section);
+}
+
+function open(index: number) {
+  opened = index;
+  fresh = '';
+  void refresh();
+}
+
 function home(width: number, height: number) {
   const lines = graph.slice(0, Math.max(Math.floor(height / 2) - 2, 0));
-  const branches = lines.length > 0 ? ['\x1b[1mBranches\x1b[0m', ...lines, ''] : [];
-  const piece = new RegExp(`.{1,${width}}`, 'gu');
-  const text = output.split('\n').flatMap((line) => line.match(piece) ?? ['']);
-  return [...branches, ...text.slice(branches.length - height)];
+  const branches = lines.length > 0 ? [bold('Branches'), ...lines, ''] : [];
+  return [...branches, ...wrap(output, width).slice(branches.length - height)];
+}
+
+function inside(section: Section, width: number, height: number) {
+  const log = (live.ready && !live.asking ? fresh : output).trimEnd();
+  const most = Math.max(Math.floor(height / 3) - 1, 1);
+  const tail = log ? ['', ...wrap(log, width).slice(-most)] : [];
+  const error = failed.get(section);
+  const top = error ? [red(error)] : [];
+  const room = height - tail.length;
+
+  const rows = [...top, ...section.draw(width, room - top.length)];
+  while (rows.length < room) rows.push('');
+  return [...rows, ...tail];
 }
 
 function draw() {
@@ -41,8 +107,9 @@ function draw() {
   if (hint) tip = hint;
   if (stopped) tip = 'PushB stopped. Press any key to close.';
 
-  const body = home(width, height);
-  const { lines, drawn } = frame(columns, rows, pictures, { open, github, wifi, body, input, tip });
+  const section = sections[opened];
+  const body = section ? inside(section, width, height) : home(width, height);
+  const { lines, drawn } = frame(columns, rows, pictures, { open: opened, github, wifi, body, input, tip });
   const next = [...lines.map((line, i) => `\x1b[${i + 1}H${line}`), ...drawn];
   const changed = next.filter((part, i) => part !== shown[i]).join('');
 
@@ -61,7 +128,7 @@ async function checkConnection() {
   const yes = () => true;
   const no = () => false;
   wifi = await fetch('https://github.com', { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(yes, no);
-  github = wifi && (await run('gh', ['api', 'rate_limit', '--silent'], { timeout: 10_000 }).then(yes, no));
+  github = wifi && (await gh('.', 'api', 'rate_limit', '--silent').then(yes, no));
   draw();
   setTimeout(checkConnection, 10_000);
 }
@@ -69,6 +136,7 @@ async function checkConnection() {
 function print(text: string) {
   const clean = text.replace(/\x1b\[[\d;?]*[A-Za-z]|(?!\n)\p{Cc}/gu, '');
   output = (output + clean).slice(-20_000);
+  fresh = (fresh + clean).slice(-20_000);
   draw();
 }
 
@@ -76,7 +144,26 @@ function hear(data: string) {
   const got = unpack(heldOutput + data);
   heldOutput = got.held;
   if (got.lines) graph = got.lines;
+  if (got.live) live = JSON.parse(got.live);
   print(got.text);
+}
+
+function say(line: string) {
+  script.stdin.write(`${line}\n`);
+  print(`${line}\n`);
+}
+
+function enter() {
+  const line = input.trim();
+  const section = sections[opened];
+  const skips = !live.ready && !line && /Enter to skip[:)] $/.test(output);
+  input = '';
+
+  if (section && !live.asking && !skips) {
+    const taken = line ? section.onLine?.(line) : section.onKey?.('enter');
+    if (taken) return;
+  }
+  say(line);
 }
 
 function quit() {
@@ -87,7 +174,6 @@ function quit() {
   }
   stopping = true;
   hint = 'Closing...';
-
   process.kill(0, 'SIGINT');
 }
 
@@ -97,34 +183,32 @@ function press(key: string) {
     if (key !== 'quit') return;
   }
   if (key === 'quit') return quit();
-
-  if (key === 'up' || key === 'down') return;
   hint = '';
 
+  const section = sections[opened];
   if (key.startsWith('click ')) {
     const [, x, y] = key.split(' ').map(Number);
     const icon = iconAt(process.stdout.columns, process.stdout.rows, pictures, x!, y!);
-    if (icon >= 0) open = icon === open ? -1 : icon;
+    if (icon >= 0) open(icon === opened ? -1 : icon);
+  } else if (key === 'up' || key === 'down') {
+    if (!input) section?.onKey?.(key);
   } else if (stopped) {
     process.exit();
   } else if (key === 'tab') {
-    open = (open + 1) % NAMES.length;
+    open((opened + 1) % NAMES.length);
   } else if (key === 'shift-tab') {
-    open = open > 0 ? open - 1 : NAMES.length - 1;
+    open(opened > 0 ? opened - 1 : NAMES.length - 1);
   } else if (key === 'back') {
     if (input) input = '';
-    else open = -1;
+    else if (!section?.onKey?.('back')) open(-1);
   } else if (key === 'enter') {
-    script.stdin.write(`${input}\n`);
-    print(`${input}\n`);
-    input = '';
+    enter();
   } else if (key === 'delete') {
     input = [...input].slice(0, -1).join('');
   } else {
     input += key;
   }
 }
-
 
 process.stdout.write('\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1006h');
 process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?1049l'));
@@ -138,6 +222,7 @@ script.stderr.setEncoding('utf8').on('data', print);
 script.on('close', () => {
   if (stopping) process.exit();
   stopped = true;
+  live = { ...live, ready: false };
   draw();
 });
 
@@ -155,6 +240,7 @@ process.stdin.on('data', (data) => {
 });
 process.stdout.on('resize', redrawAll);
 process.stdout.write('\x1b[c');
+setInterval(refresh, 30_000);
 void checkConnection();
 process.on('SIGINT', () => {});
 

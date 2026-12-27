@@ -1,17 +1,22 @@
 import { createInterface } from 'node:readline';
+import { tell } from './live.js';
 
 let reply: ((line: string) => void) | undefined;
 
 // whoever asked a question gets the next line typed, instead of it being read as a command
 export function onNextLine(to: (line: string) => void) {
   reply = to;
+  tell({ asking: true });
 }
 
 export function takeLine(line: string) {
   const to = reply;
+  if (!to) return false;
+
   reply = undefined;
-  to?.(line);
-  return to !== undefined;
+  tell({ asking: false });
+  to(line);
+  return true;
 }
 
 export function readBox(onLine: (line: string) => void) {
