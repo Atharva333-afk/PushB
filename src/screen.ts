@@ -6,6 +6,7 @@ import { gh, why } from './repo.js';
 import { NAMES, showsPictures } from './UI/basicui.js';
 import { frame, iconAt, measure, readKeys } from './UI/layout.js';
 import { createTeams } from './UI/teams.js';
+import { createFolders } from './UI/folders.js';
 import { createPulls } from './UI/pulls.js';
 import type { App, Section } from './UI/section.js';
 import { bold, red, wrap } from './UI/text.js';
@@ -49,7 +50,7 @@ const app: App = {
   redraw: draw,
 };
 
-const sections: (Section | undefined)[] = [createTeams(app), undefined, createPulls(app)];
+const sections: (Section | undefined)[] = [createTeams(app), createFolders(app), createPulls(app)];
 const loading = new Set<Section>();
 const again = new Set<Section>();
 const failed = new Map<Section, string>();
@@ -145,8 +146,15 @@ function hear(data: string) {
   const got = unpack(heldOutput + data);
   heldOutput = got.held;
   if (got.lines) graph = got.lines;
-  if (got.live) live = JSON.parse(got.live);
+  if (got.live) update(JSON.parse(got.live));
   print(got.text);
+}
+
+function update(next: Live) {
+  const before = live;
+  live = next;
+  if (!before.ready && next.ready && picked) say(`/folder ${picked}`);
+  if (before.ready && next.folder !== before.folder) picked = '';
 }
 
 function say(line: string) {
