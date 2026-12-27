@@ -1,23 +1,23 @@
-const MARK = '\x1b]graph;';
-
-export function pack(lines: string[]) {
-  return `${MARK}${Buffer.from(lines.join('\n')).toString('base64')}\x07`;
+export function pack(lines: string[], kind = 'graph') {
+  const data = Buffer.from(lines.join('\n')).toString('base64');
+  return `\x1b]${kind};${data}\x07`;
 }
 
 export function unpack(text: string) {
-  const whole = /\x1b\]graph;([A-Za-z0-9+/=]*)\x07/g;
-  const last = [...text.matchAll(whole)].pop();
-  const rest = text.replace(whole, '');
+  const message = /\x1b\](graph|live);([A-Za-z0-9+/=]*)\x07/g;
+  const unfinished = /\x1b(\][a-z]*(;[A-Za-z0-9+/=]*)?)?$/;
+  let lines: string[] | undefined;
+  let live: string | undefined;
 
-  const at = rest.lastIndexOf('\x1b');
-  const tail = at < 0 ? '' : rest.slice(at);
-  const arriving = tail !== '' && (MARK.startsWith(tail) || /^\x1b\]graph;[A-Za-z0-9+/=]*$/.test(tail));
+  for (const [, kind, data] of text.matchAll(message)) {
+    const content = Buffer.from(data!, 'base64').toString();
+    if (kind === 'live') live = content;
+    else lines = content.split('\n').filter(Boolean);
+  }
 
-  return {
-    lines: last && Buffer.from(last[1] ?? '', 'base64').toString().split('\n').filter(Boolean),
-    text: arriving ? rest.slice(0, at) : rest,
-    held: arriving ? tail : '',
-  };
+  const rest = text.replace(message, '');
+  const held = rest.match(unfinished)?.[0] ?? '';
+  return { lines, live, held, text: rest.replace(unfinished, '') };
 }
 
 export function fit(line: string, width: number) {

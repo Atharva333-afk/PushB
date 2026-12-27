@@ -161,4 +161,4 @@ process.on('SIGINT', () => {});
 const skipIntro = playIntro(() => {
   playing = false;
   redrawAll();
-});4
+});
