@@ -5,6 +5,7 @@ import { unpack } from './panel.js';
 import { gh, why } from './repo.js';
 import { NAMES, showsPictures } from './UI/basicui.js';
 import { frame, iconAt, measure, readKeys } from './UI/layout.js';
+import { createTeams } from './UI/teams.js';
 import { createPulls } from './UI/pulls.js';
 import type { App, Section } from './UI/section.js';
 import { bold, red, wrap } from './UI/text.js';
@@ -48,7 +49,7 @@ const app: App = {
   redraw: draw,
 };
 
-const sections: (Section | undefined)[] = [undefined, undefined, createPulls(app)];
+const sections: (Section | undefined)[] = [createTeams(app), undefined, createPulls(app)];
 const loading = new Set<Section>();
 const again = new Set<Section>();
 const failed = new Map<Section, string>();

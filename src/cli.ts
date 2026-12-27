@@ -175,7 +175,7 @@ async function main() {
 
   let party: ReturnType<typeof createParty> | undefined;
   if (values.tag) {
-    party = createParty();
+    party = createParty(() => tell({ members: party?.people() ?? [] }));
     if (!values.user || !party.join(values.user, values.tag)) fail('A party needs --user and --tag 1, 2 or 3.');
     tell({ hosting: true, user: values.user, host: values.user, code: party.code, tag: values.tag, repo: watch ?? '' });
   }

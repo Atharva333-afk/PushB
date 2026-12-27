@@ -39,13 +39,13 @@ export function startGraph(folder: () => string) {
     process.stdout.write(pack(on ? lines : []));
   }
 
-  async function draw(pushed: boolean) {
+  async function draw(pushed: boolean): Promise<string[]> {
     const top = await git(folder(), 'rev-parse', '--show-toplevel').catch(() => '');
-    if (!top) return show([`${folder()} is not a git repo, so there is nothing to draw.`]);
+    if (!top) return [`${folder()} is not a git repo, so there is nothing to draw.`];
 
     const remotes = (await git(top, 'remote')).split('\n').filter(Boolean);
     const remote = remotes.includes('origin') ? 'origin' : remotes[0];
-    if (!remote) return show(['This repo is not connected to GitHub yet. Type /push to connect it.']);
+    if (!remote) return ['This repo is not connected to GitHub yet. Type /push to connect it.'];
 
     if (pushed) {
       trouble = '';
@@ -113,7 +113,7 @@ export function startGraph(folder: () => string) {
     }
 
     const all = root ? [...lanes, root] : lanes;
-    if (all.length === 0) return show(['No commits yet, so there is nothing to draw.']);
+    if (all.length === 0) return ['No commits yet, so there is nothing to draw.'];
 
     const wide = Math.max(...all.map((row) => row.name.length));
     const whoWide = Math.min(Math.max(...all.map((row) => row.tip.who.length)), 14);
@@ -133,12 +133,12 @@ export function startGraph(folder: () => string) {
     }
     if (more > 0) lines.push(paint('2', `and ${more} more, type /status to list them`));
     if (trouble) lines.push(paint('2', trouble));
-    show(lines);
+    return lines;
   }
 
   function redraw(pushed = true) {
     if (!on) return;
-    last = last.then(() => draw(pushed)).catch((err) => show([`/graph stopped: ${why(err)}`]));
+    last = last.then(() => draw(pushed)).then(show).catch((err) => show([`/graph stopped: ${why(err)}`]));
   }
 
   function onLine(line: string) {
@@ -157,5 +157,5 @@ export function startGraph(folder: () => string) {
     return true;
   }
 
-  return { onLine, redraw };
+  return { onLine, redraw, draw };
 }

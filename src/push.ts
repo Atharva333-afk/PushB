@@ -284,6 +284,11 @@ export function startPush(startFolder: string, watching = '') {
 
   function onLine(line: string) {
     const [, command, where = ''] = /^(\S*)\s*(.*)$/.exec(line) ?? [];
+    if (command === '/folder' && where) {
+      folder = where;
+      console.log(`Now working in ${folder}`);
+      return true;
+    }
     if (command !== '/push') return false;
 
     if (busy) {
@@ -300,7 +305,7 @@ export function startPush(startFolder: string, watching = '') {
         busy = false;
       });
     return true;
-  }							
+  }
 
   return { onLine, confirm, folder: () => folder };
 }
