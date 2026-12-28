@@ -37,7 +37,7 @@ const details = [
   '--no-textconv',
 ];
 
-async function fileActivity(top: string) {
+export async function fileActivity(top: string) {
   const raw = await git(
     top, 'log', '--all', '--no-merges',
     '--format=', '--numstat', '--no-renames'
@@ -79,7 +79,7 @@ async function fileActivity(top: string) {
   }).join('\n');
 }
 
-async function contributors(top: string) {
+export async function contributors(top: string) {
   return git(top, 'shortlog', '-sne', '--all');
 }
 
