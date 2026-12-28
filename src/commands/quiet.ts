@@ -1,4 +1,5 @@
 import { MUTE_HELP, onMuteLine } from '../sound/player.js';
+import { live, tell } from '../UI/live.js';
 
 export const QUIET_HELP = [
   MUTE_HELP,
@@ -7,12 +8,11 @@ export const QUIET_HELP = [
 ].join('\n');
 
 let timer: NodeJS.Timeout | undefined;
-let quietUntil = 0;
 
 function cancelTimer() {
   clearTimeout(timer);
   timer = undefined;
-  quietUntil = 0;
+  tell({ quietUntil: 0 });
 }
 
 function showTimeLeft() {
@@ -21,7 +21,7 @@ function showTimeLeft() {
     return;
   }
 
-  const minutes = Math.ceil((quietUntil - Date.now()) / 60_000);
+  const minutes = Math.ceil((live.quietUntil - Date.now()) / 60_000);
   if (minutes <= 1) {
     console.log('Sounds come back within a minute.');
     return;
@@ -35,7 +35,7 @@ function startTimer(minutes: number) {
   onMuteLine('/mute');
 
   const delay = minutes * 60_000;
-  quietUntil = Date.now() + delay;
+  tell({ quietUntil: Date.now() + delay });
   timer = setTimeout(() => {
     cancelTimer();
     onMuteLine('/unmute');
