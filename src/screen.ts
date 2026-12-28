@@ -9,6 +9,7 @@ import { createTeams } from './UI/teams.js';
 import { createFolders } from './UI/folders.js';
 import { createPulls } from './UI/pulls.js';
 import { createChanges } from './UI/mods.js';
+import { createProjects } from './UI/projects.js';
 import type { App, Section } from './UI/section.js';
 import { bold, red, wrap } from './UI/text.js';
 
@@ -51,7 +52,14 @@ const app: App = {
   redraw: draw,
 };
 
-const sections: (Section | undefined)[] = [createTeams(app), createFolders(app), createPulls(app), createChanges(app)];
+const sections: (Section | undefined)[] = [
+  createTeams(app),
+  createFolders(app),
+  createPulls(app),
+  createChanges(app),
+  undefined,
+  createProjects(app),
+];
 const loading = new Set<Section>();
 const again = new Set<Section>();
 const failed = new Map<Section, string>();
