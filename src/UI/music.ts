@@ -1,49 +1,88 @@
+import { clean } from '../commands/push.js';
 import { why } from '../git/repo.js';
 import { TAGS } from '../party/party.js';
-import { live, tell } from '../UI/live.js';
+import { play } from '../sound/player.js';
+import type { Live } from './live.js';
+import type { App, Key, Section } from './section.js';
+import { bold, dim, flip, short } from './text.js';
 
-export const MUSIC_HELP = [
-  '  /volume 60            set how loud alerts are on this Mac, 0 to 100',
-  '  /tag 2                change your tag to 1, 2 or 3',
-].join('\n');
+const SOUNDS = [
+  '',
+  bold('What plays when'),
+  " Push                     the pusher's tag",
+  ' Pull request             Winner',
+  ' File deleted             deletefile',
+  ' More removed than added  diff-',
+];
 
-function setVolume(value: string) {
-  if (!/^\d+$/.test(value) || Number(value) > 100) {
-    console.log('Use /volume with 0 to 100, like /volume 60.');
-    return;
-  }
-
-  tell({ volume: Number(value) / 100 });
-  console.log(`Volume is ${Number(value)}.`);
+function soundStatus({ muted, quietUntil }: Live) {
+  if (!muted) return 'on';
+  const minutes = Math.ceil((quietUntil - Date.now()) / 60_000);
+  return minutes > 0 ? `off, back in ${minutes} min` : 'off';
 }
 
-export function startMusic(changeTag: (id: string) => Promise<void>) {
-  async function setTag(id: string) {
-    const tag = TAGS.find((one) => one.id === id);
-    if (!tag) return console.log('Use /tag with 1, 2 or 3.');
-    if (!live.code) return console.log('Tags only work in a party.');
+function roomStatus({ ready, hosting, roomMuted }: Live) {
+  if (!ready) return dim('no party yet');
+  if (!hosting) return dim('only the host sees this');
+  return roomMuted ? 'muted' : 'on';
+}
 
-    const me = live.user.toLowerCase();
-    const taken = live.members.some((member) => member.tag === id && member.name !== me);
-    if (taken) return console.log(`${tag.name} is taken.`);
+function ownerOf(id: string, { code, tag, user, members }: Live) {
+  if (!code) return '';
+  if (id === tag) return 'yours';
+  const owner = members.find((member) => member.tag === id && member.name !== user.toLowerCase());
+  return owner ? clean(owner.name) : 'free';
+}
 
-    try {
-      await changeTag(id);
-      tell({ tag: id });
-      console.log(`Your tag is ${tag.name} now.`);
-    } catch (err) {
-      console.log(`Could not change your tag: ${why(err)}`);
-    }
+export function createMusic(app: App): Section {
+  let picked = 0;
+
+  function draw(width: number, height: number) {
+    const live = app.live();
+    const volume = Math.round(live.volume * 100);
+    const filled = Math.round(volume / 5);
+
+    const tags = TAGS.map((tag, i) => {
+      const owner = short(ownerOf(tag.id, live), Math.max(width - 25, 0));
+      const row = ` ${tag.id}  ${tag.name.padEnd(19)}${owner} `;
+      return i === picked ? flip(row) : row;
+    });
+
+    return [
+      bold('Music'),
+      '',
+      `Volume  ${'━'.repeat(filled)}${'─'.repeat(20 - filled)}  ${volume}`,
+      `Sounds  ${soundStatus(live)}`,
+      `Room    ${roomStatus(live)}`,
+      '',
+      bold('Tags'),
+      ...tags,
+      ...(height < 18 ? [] : SOUNDS),
+      '',
+      dim(short('Enter plays a tag. Type volume 60, tag 3, mute or quiet 15.', width)),
+    ].slice(0, height);
   }
 
-  function onLine(line: string) {
-    const [command, ...rest] = line.split(/\s+/);
-    const value = rest.join(' ');
-    if (command === '/volume') setVolume(value);
-    else if (command === '/tag') void setTag(value);
-    else return false;
+  function playPicked() {
+    const tag = TAGS[picked]!;
+    const { muted, volume } = app.live();
+    if (muted) return app.hint('Sounds are off on this Mac. Type unmute first.');
+    play(tag.file, volume).catch((err) => app.hint(`Could not play ${tag.name}: ${why(err)}`));
+  }
+
+  function onKey(key: Key) {
+    if (key === 'back') return false;
+    if (key === 'up') picked = Math.max(picked - 1, 0);
+    if (key === 'down') picked = Math.min(picked + 1, TAGS.length - 1);
+    if (key === 'enter') playPicked();
     return true;
   }
 
-  return { onLine };
+  function onLine(line: string) {
+    if (!/^(volume|tag|mute|unmute|quiet|room)( |$)/.test(line)) return false;
+    app.send(`/${line}`);
+    return true;
+  }
+
+  return { draw, onKey, onLine };
 }
