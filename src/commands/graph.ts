@@ -1,6 +1,6 @@
-import { pack } from './panel.js';
+import { pack } from '../UI/panel.js';
 import { clean } from './push.js';
-import { git, why } from './repo.js';
+import { git, why } from '../git/repo.js';
 
 export const GRAPH_HELP = '  /graph                show or hide a live picture of every branch';
 

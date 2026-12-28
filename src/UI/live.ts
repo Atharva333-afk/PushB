@@ -1,5 +1,5 @@
 import { pack } from './panel.js';
-import type { Alert } from './party.js';
+import type { Alert } from '../party/party.js';
 
 export type Member = { name: string; tag: string };
 export type Heard = Alert & { time: number };

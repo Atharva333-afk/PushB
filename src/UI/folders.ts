@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
-import { startGraph } from '../graph.js';
-import { clean, count } from '../push.js';
-import { gh, git, repoName, why } from '../repo.js';
+import { startGraph } from '../commands/graph.js';
+import { clean, count } from '../commands/push.js';
+import { gh, git, repoName, why } from '../git/repo.js';
 import type { App, Key, Section } from './section.js';
 import { ago, around, bold, dim, flip, short } from './text.js';
 

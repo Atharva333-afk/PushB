@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { heard, tell, type Member } from './live.js';
-import { notify } from './notify.js';
+import { heard, tell, type Member } from '../UI/live.js';
+import { notify } from '../sound/notify.js';
 import { hears, PR_SOUND, TAGS, type Alert } from './party.js';
-import { play } from './player.js';
-import { clean } from './push.js';
+import { play } from '../sound/player.js';
+import { clean } from '../commands/push.js';
 
 const MY_SOUNDS = [...TAGS.map((tag) => tag.file), 'tags/diff-.mp3', 'tags/deletefile.mp3', PR_SOUND];
 

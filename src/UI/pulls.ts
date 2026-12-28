@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
-import { clean, count } from '../push.js';
-import { changes, clashes, compare, gh, git, hide, why } from '../repo.js';
+import { clean, count } from '../commands/push.js';
+import { changes, clashes, compare, gh, git, hide, why } from '../git/repo.js';
 import type { App, Key, Section } from './section.js';
 import { around, bold, dim, flip, red, short, wrap } from './text.js';
 

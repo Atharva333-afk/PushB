@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
-import { onNextLine } from './box.js';
-import { changes, clashes, commit, compare, git, guard, hide, merge, push, repoName, why, type Change } from './repo.js';
+import { onNextLine } from '../UI/box.js';
+import { changes, clashes, commit, compare, git, guard, hide, merge, push, repoName, why, type Change } from '../git/repo.js';
 
 const run = promisify(execFile);
 

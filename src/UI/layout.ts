@@ -1,4 +1,4 @@
-import { fit } from '../panel.js';
+import { fit } from './panel.js';
 import { at, connection, face, icon, NAMES, title } from './basicui.js';
 
 const BOX = 4;

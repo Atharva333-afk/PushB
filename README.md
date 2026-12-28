@@ -104,9 +104,9 @@ launchctl bootout gui/$(id -u)/com.pushb
 ## The crew
 
 - `src/cli.ts`: the manager
-- `src/server.ts`: the doorman
-- `src/signature.ts`: the ID checker
-- `src/player.ts`: the DJ
+- `src/party/server.ts`: the doorman
+- `src/party/signature.ts`: the ID checker
+- `src/sound/player.ts`: the DJ
 - `src/version.ts`: keeps count
 - `strt.sh`: gets everyone out of bed
 

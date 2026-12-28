@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { notify } from './notify.js';
+import { notify } from '../sound/notify.js';
 import { git, repoName } from './repo.js';
 
 

@@ -1,4 +1,4 @@
-import type { Live } from '../live.js';
+import type { Live } from './live.js';
 
 export type Key = 'up' | 'down' | 'enter' | 'back';
 

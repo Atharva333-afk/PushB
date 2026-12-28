@@ -1,8 +1,8 @@
 import { basename } from 'node:path';
-import { contributors, fileActivity } from '../history.js';
-import { fit } from '../panel.js';
-import { clean, count } from '../push.js';
-import { changes, git, why } from '../repo.js';
+import { contributors, fileActivity } from '../commands/history.js';
+import { fit } from './panel.js';
+import { clean, count } from '../commands/push.js';
+import { changes, git, why } from '../git/repo.js';
 import type { App, Key, Section } from './section.js';
 import { ago, around, bold, dim, flip, red, short } from './text.js';
 

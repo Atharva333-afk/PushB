@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
-import { playIntro } from './intro.js';
-import { live as nothingYet, type Live } from './live.js';
-import { unpack } from './panel.js';
-import { gh, why } from './repo.js';
+import { playIntro } from './UI/intro.js';
+import { live as nothingYet, type Live } from './UI/live.js';
+import { unpack } from './UI/panel.js';
+import { gh, why } from './git/repo.js';
 import { NAMES, showsPictures } from './UI/basicui.js';
 import { frame, iconAt, measure, readKeys } from './UI/layout.js';
 import { createTeams } from './UI/teams.js';

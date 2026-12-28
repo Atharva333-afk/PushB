@@ -1,5 +1,5 @@
-import { TAGS } from '../party.js';
-import { clean } from '../push.js';
+import { TAGS } from '../party/party.js';
+import { clean } from '../commands/push.js';
 import type { App, Key, Section } from './section.js';
 import { ago, bold, dim, short } from './text.js';
 

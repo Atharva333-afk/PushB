@@ -1,5 +1,5 @@
-import { play } from './player.js';
-import type { Alert } from './party.js';
+import { play } from '../sound/player.js';
+import type { Alert } from '../party/party.js';
 
 export const ROOM_HELP = [
   '  /room mute            turn sounds off for everyone',

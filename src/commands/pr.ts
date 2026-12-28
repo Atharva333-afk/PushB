@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ask, clean, count, STOP } from './push.js';
-import { changes, compare, git, why } from './repo.js';
+import { changes, compare, git, why } from '../git/repo.js';
 
 const run = promisify(execFile);
 

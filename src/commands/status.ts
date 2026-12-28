@@ -1,5 +1,5 @@
 import { clean, count } from './push.js';
-import { changes, compare, git, repoName, why } from './repo.js';
+import { changes, compare, git, repoName, why } from '../git/repo.js';
 
 export const STATUS_HELP = '  /status               see every branch, who committed last, and whether you are behind';
 

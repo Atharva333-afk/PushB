@@ -1,4 +1,4 @@
-import { MUTE_HELP, onMuteLine } from './player.js';
+import { MUTE_HELP, onMuteLine } from '../sound/player.js';
 
 export const QUIET_HELP = [
   MUTE_HELP,

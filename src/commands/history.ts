@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { git, why } from './repo.js';
+import { git, why } from '../git/repo.js';
 
 export const HISTORY_HELP = [
   '  /history              grab the entire repo history',

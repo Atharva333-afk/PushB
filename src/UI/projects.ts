@@ -1,6 +1,6 @@
-import { fit } from '../panel.js';
-import { clean } from '../push.js';
-import { gh, why } from '../repo.js';
+import { fit } from './panel.js';
+import { clean } from '../commands/push.js';
+import { gh, why } from '../git/repo.js';
 import type { App, Key, Section } from './section.js';
 import { ago, around, bold, dim, flip, short, wrap } from './text.js';
 
