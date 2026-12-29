@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { createParty } from './party.js';
+import { isKey, type createParty } from './party.js';
 import { verifySignature } from './signature.js';
 
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -17,7 +17,18 @@ export type Push = {
 
 type Party = ReturnType<typeof createParty>;
 
-function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerResponse) {
+async function readBody(req: http.IncomingMessage, max: number) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) return undefined;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerResponse) {
   function reply(status: number, data: unknown) {
     res.statusCode = status;
     res.end(JSON.stringify(data));
@@ -54,6 +65,41 @@ function handleParty(party: Party, req: http.IncomingMessage, res: http.ServerRe
     return reply(200, party.alerts.slice(seen));
   }
 
+  const token = String(req.headers['x-user-token'] ?? '');
+
+  if (req.method === 'POST' && url.pathname === '/party/register') {
+    const body = await readBody(req, 1000);
+    if (!body) return reply(413, { error: 'that is too long' });
+
+    const { key } = JSON.parse(body.toString());
+    if (!isKey(key)) return reply(400, { error: 'that is not a message key' });
+
+    const mine = party.register(user, token, key);
+    if (!mine) return reply(409, { error: `another device is already ${user} in this party` });
+    return reply(200, { token: mine });
+  }
+
+  if (url.pathname === '/party/mail') {
+    const me = party.whoIs(token);
+    if (!me) return reply(401, { error: 'not registered for messages' });
+
+    if (req.method === 'GET') {
+      const list = (name: string) => (url.searchParams.get(name) ?? '').split(',');
+      return reply(200, party.collect(me, list('got'), list('refused'), list('hold')));
+    }
+
+    if (req.method === 'POST') {
+      const body = await readBody(req, 14_000);
+      if (!body) return reply(413, { error: 'that message is too long' });
+
+      const { id, to, sealed } = JSON.parse(body.toString());
+      const complete = [id, to, sealed].every((part) => typeof part === 'string' && part);
+      if (!complete || !/^[\w-]{1,40}$/.test(id)) return reply(400, { error: 'that message is missing something' });
+      if (!party.post(me, id, to, sealed)) return reply(404, { error: `${to} is not in this party` });
+      return reply(200, { sent: true });
+    }
+  }
+
   reply(404, { error: 'not found' });
 }
 
@@ -67,19 +113,14 @@ export function createWebhookServer({ secret, onPush, party }: Options) {
     }
 
     if (req.method === 'GET' && req.url === '/health') return reply(200, 'ok');
-    if (party && req.url?.startsWith('/party/')) return handleParty(party, req, res);
-    if (req.method !== 'POST' || req.url !== '/webhook/github') return reply(404, 'not found');
 
     try {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of req) {
-        size += chunk.length;
-        if (size > MAX_SIZE) return reply(413, 'too big');
-        chunks.push(chunk);
-      }
+      if (party && req.url?.startsWith('/party/')) return await handleParty(party, req, res);
+      if (req.method !== 'POST' || req.url !== '/webhook/github') return reply(404, 'not found');
 
-      const body = Buffer.concat(chunks);
+      const body = await readBody(req, MAX_SIZE);
+      if (!body) return reply(413, 'too big');
+
       const signature = req.headers['x-hub-signature-256'] as string | undefined;
       if (!verifySignature(secret, body, signature)) {
         return reply(401, 'bad signature');

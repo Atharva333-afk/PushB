@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 export const TAGS = [
   { id: '1', name: 'Yo Pierre', file: 'tags/yo-pierre-you-wanna-come-out-here-original-tag.mp3' },
@@ -10,6 +10,23 @@ export const PR_SOUND = 'tags/winner.mp3';
 
 export type Alert = { title: string; details: string; message: string; file: string; branches: string[]; repo?: string; silent?: boolean };
 
+type Letter = {
+  id: string;
+  sender: string;
+  recipient: string;
+  time: number;
+  sealed: string;
+  state: 'waiting' | 'delivered' | 'refused';
+};
+
+export function isKey(key: unknown): key is string {
+  return typeof key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(key);
+}
+
+function hash(token: string) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 export function hears(chosen: string[], branches: string[]) {
   return chosen.length === 0 || branches.some((name) => chosen.includes(name));
 }
@@ -19,6 +36,9 @@ export function createParty(changed = () => {}) {
   const members = new Map<string, string>();
   const alerts: Alert[] = [];
   let branches: string[] = [];
+  const owners = new Map<string, string>();
+  const keys = new Map<string, string>();
+  const mail: Letter[] = [];
   const wrongGuesses = new Map<string, { count: number; lockedUntil: number }>();
 
   function freeTags(user: string) {
@@ -76,5 +96,67 @@ export function createParty(changed = () => {}) {
     return 'wrong';
   }
 
-  return { code, alerts, freeTags, join, people, tagFor, setBranches, listBranches, checkCode };
+  function register(user: string, token: string, key: string) {
+    const name = user.toLowerCase();
+    if (!members.has(name)) return undefined;
+
+    const owner = owners.get(name);
+    if (owner && owner !== hash(token)) return undefined;
+
+    const mine = owner ? token : randomBytes(32).toString('hex');
+    owners.set(name, hash(mine));
+    keys.set(name, key);
+    return mine;
+  }
+
+  function whoIs(token: string) {
+    const given = hash(token);
+    for (const [name, owner] of owners) {
+      if (owner === given) return name;
+    }
+    return undefined;
+  }
+
+  function post(sender: string, id: string, to: string, sealed: string) {
+    if (!owners.has(to)) return false;
+    if (mail.some((letter) => letter.id === id)) return true;
+
+    mail.push({ id, sender, recipient: to, time: Date.now(), sealed, state: 'waiting' });
+    if (mail.length > 500) mail.shift();
+    return true;
+  }
+
+  function collect(name: string, got: string[], refused: string[], hold: string[]) {
+    const mine = mail.filter((letter) => letter.recipient === name);
+    for (const letter of mine) {
+      if (letter.state !== 'waiting') continue;
+      if (got.includes(letter.id)) letter.state = 'delivered';
+      if (refused.includes(letter.id)) letter.state = 'refused';
+    }
+
+    const inbox = mine.filter((letter) => letter.state === 'waiting' && !hold.includes(letter.sender));
+    const sent = mail.filter((letter) => letter.sender === name);
+    return {
+      inbox: inbox.slice(0, 50),
+      delivered: sent.filter((letter) => letter.state === 'delivered').map((letter) => letter.id),
+      refused: sent.filter((letter) => letter.state === 'refused').map((letter) => letter.id),
+      keys: [...keys],
+    };
+  }
+
+  return {
+    code,
+    alerts,
+    freeTags,
+    join,
+    people,
+    tagFor,
+    setBranches,
+    listBranches,
+    checkCode,
+    register,
+    whoIs,
+    post,
+    collect,
+  };
 }
