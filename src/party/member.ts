@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { heard, tell, type Member } from '../UI/live.js';
+import { heard, live, tell, type Member } from '../UI/live.js';
 import { notify } from '../sound/notify.js';
 import { hears, PR_SOUND, TAGS, type Alert } from './party.js';
 import { play } from '../sound/player.js';
@@ -59,7 +59,7 @@ export function createMember(host: string, code: string, user: string) {
     return (await ask(`/party/alerts?after=${seen}`)) as Alert[];
   }
 
-  async function listen(volume: number, chosen: string[], afterAlert: (repo?: string, branch?: string) => void) {
+  async function listen(chosen: string[], afterAlert: (repo?: string, branch?: string) => void) {
     let seen = (await alertsAfter(0)).length;
     let members: Member[] = [];
 
@@ -72,7 +72,7 @@ export function createMember(host: string, code: string, user: string) {
           if (hears(chosen, alert.branches)) {
             // only play sounds you already have, never any path the host sends
             const sound = MY_SOUNDS.includes(alert.file) ? alert.file : TAGS[0]!.file;
-            await Promise.all([alert.silent || play(sound, volume), notify(alert.title, alert.details, alert.message)]);
+            await Promise.all([alert.silent || play(sound, live.volume), notify(alert.title, alert.details, alert.message)]);
           }
           afterAlert(alert.repo, alert.branches[0]);
         }

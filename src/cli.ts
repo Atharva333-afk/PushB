@@ -10,6 +10,7 @@ import { GRAPH_HELP, startGraph } from './commands/graph.js';
 import { HISTORY_HELP, startHistory } from './commands/history.js';
 import { heard, live, tell } from './UI/live.js';
 import { createMember, findTunnel } from './party/member.js';
+import { MUSIC_HELP, startMusic } from './commands/music.js';
 import { notify } from './sound/notify.js';
 import { createParty, hears, PR_SOUND, type Alert } from './party/party.js';
 import { watchRepo, type PullRequest } from './party/poll.js';
@@ -22,7 +23,7 @@ import { STATUS_HELP, startStatus } from './commands/status.js';
 import { sync, warn } from './git/sync.js';
 import { VERSION } from './version.js';
 
-const HELP = [PUSH_HELP, PR_HELP, STATUS_HELP, GRAPH_HELP, HISTORY_HELP, QUIET_HELP, ROOM_HELP].join('\n');
+const HELP = [PUSH_HELP, PR_HELP, STATUS_HELP, GRAPH_HELP, HISTORY_HELP, QUIET_HELP, MUSIC_HELP, ROOM_HELP].join('\n');
 
 const USAGE = `Usage: pushtag serve --sound <file> [--port 7874] [--host 127.0.0.1] [--volume 0.8]
        pushtag serve ... --user <github name> --tag <1|2|3> (host a party)
@@ -59,9 +60,10 @@ async function pickBranches(terminal: ReturnType<typeof createInterface>, names:
   return picked as string[];
 }
 
+type ChangeTag = (id: string) => Promise<void>;
 type Setup = { user?: string; tag?: string; branch?: string[]; save?: string };
 
-async function joinParty(code: string, owner: string, volume: number, afterAlert: (repo?: string, branch?: string) => void, readCommands: () => void, setup: Setup) {
+async function joinParty(code: string, owner: string, afterAlert: (repo?: string, branch?: string) => void, readCommands: (changeTag: ChangeTag) => void, setup: Setup) {
   if (!/^[0-9]{6}$/.test(code)) fail('The party code is 6 digits.');
   if (!/^[A-Za-z0-9-]+$/.test(owner)) fail('Pass --owner with the GitHub name of whoever hosts.');
 
@@ -91,8 +93,8 @@ async function joinParty(code: string, owner: string, volume: number, afterAlert
   }
 
   console.log('You are in. Ctrl+C to leave.');
-  readCommands();
-  await member.listen(volume, chosen, afterAlert);
+  readCommands(member.join);
+  await member.listen(chosen, afterAlert);
 }
 
 async function main() {
@@ -144,11 +146,12 @@ async function main() {
     void checked.then(() => graph.redraw());
   };
 
-  const readCommands = () => {
+  const readCommands = (changeTag: ChangeTag) => {
+    const music = startMusic(changeTag);
     console.log('Type /push to push your work, /pr to open a pull request, /status to see every branch, or /graph for a live picture.');
     tell({ ready: true });
     readBox((line) => {
-      const known = [pushes, prs, status, graph, history].some((part) => part.onLine(line));
+      const known = [pushes, prs, status, graph, history, music].some((part) => part.onLine(line));
       if (live.folder !== pushes.folder()) tell({ folder: pushes.folder() });
       if (known || onQuietLine(line) || onRoomLine(line, live.hosting)) return;
       if (line) console.log(HELP);
@@ -156,7 +159,7 @@ async function main() {
   };
 
   if (positionals[0] === 'join') {
-    return joinParty(positionals[1] ?? '', values.owner ?? '', volume, afterAlert, readCommands, values);
+    return joinParty(positionals[1] ?? '', values.owner ?? '', afterAlert, readCommands, values);
   }
   if (positionals[0] !== 'serve') return fail(USAGE);
 
@@ -187,7 +190,7 @@ async function main() {
     party?.alerts.push(alert);
     heard(alert);
     if (!hears(mine, alert.branches)) return;
-    await Promise.all([playAlert(alert, volume), notify(alert.title, alert.details, alert.message)]);
+    await Promise.all([playAlert(alert), notify(alert.title, alert.details, alert.message)]);
   };
 
   const onPush = async ({ repo, branch, pusher, commits, message, fullName, before, after }: Push) => {
@@ -213,7 +216,9 @@ async function main() {
   server.listen(port, values.host, () => {
     console.log(`Listening on http://${values.host}:${port}/webhook/github`);
     if (party) console.log(`Party code: ${party.code}`);
-    readCommands();
+    readCommands(async (id) => {
+      party?.join(live.user, id);
+    });
   });
 
   if (watch) {

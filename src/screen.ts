@@ -10,6 +10,7 @@ import { createFolders } from './UI/folders.js';
 import { createPulls } from './UI/pulls.js';
 import { createChanges } from './UI/mods.js';
 import { createProjects } from './UI/projects.js';
+import { createMusic } from './UI/music.js';
 import type { App, Section } from './UI/section.js';
 import { bold, red, wrap } from './UI/text.js';
 
@@ -59,6 +60,7 @@ const sections: (Section | undefined)[] = [
   createChanges(app),
   undefined,
   createProjects(app),
+  createMusic(app),
 ];
 const loading = new Set<Section>();
 const again = new Set<Section>();

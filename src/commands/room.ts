@@ -1,5 +1,6 @@
 import { play } from '../sound/player.js';
 import type { Alert } from '../party/party.js';
+import { live, tell } from '../UI/live.js';
 
 export const ROOM_HELP = [
   '  /room mute            turn sounds off for everyone',
@@ -7,10 +8,8 @@ export const ROOM_HELP = [
   '  /room status          check if the room is muted',
 ].join('\n');
 
-let roomMuted = false;
-
 function showStatus() {
-  if (roomMuted) {
+  if (live.roomMuted) {
     console.log('The room is muted. Everyone still gets pop-ups.');
     return;
   }
@@ -19,22 +18,22 @@ function showStatus() {
 }
 
 function muteRoom() {
-  if (roomMuted) {
+  if (live.roomMuted) {
     console.log('The room is already muted.');
     return;
   }
 
-  roomMuted = true;
+  tell({ roomMuted: true });
   console.log('Room muted. Nobody will hear new alerts.');
 }
 
 function unmuteRoom() {
-  if (!roomMuted) {
+  if (!live.roomMuted) {
     console.log('Room sounds are already on.');
     return;
   }
 
-  roomMuted = false;
+  tell({ roomMuted: false });
   console.log('Room sounds are back on.');
 }
 
@@ -73,9 +72,9 @@ export function onRoomLine(line: string, isHost: boolean) {
 }
 
 export function roomAlert(alert: Alert): Alert {
-  return { ...alert, silent: roomMuted };
+  return { ...alert, silent: live.roomMuted };
 }
 
-export async function playAlert(alert: Alert, volume: number) {
-  if (!alert.silent) await play(alert.file, volume);
+export async function playAlert(alert: Alert) {
+  if (!alert.silent) await play(alert.file, live.volume);
 }
