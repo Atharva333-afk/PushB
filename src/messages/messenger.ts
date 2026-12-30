@@ -67,7 +67,12 @@ export async function createMessenger(host: string, code: string, user: string) 
   }
 
   function receive({ id, sender, time, sealed }: Letter) {
-    if (!names.includes(sender) || keyChanged(sender)) return;
+    // a letter nobody here can open is refused, or it waits at the front of the inbox forever
+    if (!names.includes(sender)) {
+      refused.push(id);
+      return;
+    }
+    if (keyChanged(sender)) return;
 
     const text = open(sealed, { id, sender, recipient: me }, myPrivateKey, store.keysOf(sender)!.trusted);
     if (text === undefined) {
@@ -76,9 +81,11 @@ export async function createMessenger(host: string, code: string, user: string) 
       return;
     }
 
-    opened.push(id);
     const message = { id, sender, recipient: me, time, text: clean(text), status: 'received' };
-    if (!store.save(message, true)) return;
+    const isNew = store.save(message, true);
+    // confirmed only once saved, so a save that fails is tried again on the next sync
+    opened.push(id);
+    if (!isNew) return;
     notify(`Message from ${sender}`, `Reply with /@${sender}`, message.text).catch((err) => console.error(why(err)));
   }
 
@@ -152,10 +159,11 @@ export async function createMessenger(host: string, code: string, user: string) 
   }
 
   function send(to: string, text: string) {
-    store.save({ id: randomUUID(), sender: me, recipient: to, time: Date.now(), text, status: 'queued' }, false);
-    console.log(`  To ${to}: ${text}`);
+    const name = to.toLowerCase();
+    store.save({ id: randomUUID(), sender: me, recipient: name, time: Date.now(), text, status: 'queued' }, false);
+    console.log(`  To ${name}: ${text}`);
     if (!online) console.log('  It will send when the party is back.');
-    else if (keyChanged(to)) console.log(`  It waits until you type /trust ${to}.`);
+    else if (keyChanged(name)) console.log(`  It waits until you type /trust ${name}.`);
     wake.abort();
   }
 

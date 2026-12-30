@@ -90,13 +90,14 @@ const KEYS: Record<string, string> = {
   '\t': 'tab',
   '\r': 'enter',
   '\x7f': 'delete',
+  '\x08': 'delete',
   '\x03': 'quit',
 };
 
 export function readKeys(text: string) {
-  const held = /\x1b\[[<?\d;]*$/.exec(text)?.[0] ?? '';
+  const held = /\x1b(\[[<?\d;]*)?$/.exec(text)?.[0] ?? '';
   const whole = text.slice(0, text.length - held.length);
-  const parts = whole.match(/\x1b\[[<?\d;]*[A-Za-z~]|\x1bO[A-Z]|./gsu) ?? [];
+  const parts = whole.match(/\x1b\[[<?\d;]*[A-Za-z~]|\x1bO[A-Z]|\x1b[^\x1b\x03]|./gsu) ?? [];
   const keys: string[] = [];
 
   for (const part of parts) {

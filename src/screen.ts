@@ -29,6 +29,7 @@ let stopped = false;
 let graph: string[] = [];
 let heldOutput = '';
 let heldKeys = '';
+let escTimer: NodeJS.Timeout | undefined;
 let opened = -1;
 let picked = '';
 let pictures = false;
@@ -255,6 +256,7 @@ script.on('close', () => {
 
 process.stdin.setRawMode(true).setEncoding('utf8');
 process.stdin.on('data', (data) => {
+  clearTimeout(escTimer);
   const text = heldKeys + data;
   if (!pictures && showsPictures(text)) {
     pictures = true;
@@ -263,6 +265,14 @@ process.stdin.on('data', (data) => {
   const { keys, held } = readKeys(text);
   heldKeys = held;
   keys.forEach(press);
+  // a lone Esc can be the start of an arrow key, so it waits a moment for the rest
+  if (held === '\x1b') {
+    escTimer = setTimeout(() => {
+      heldKeys = '';
+      press('back');
+      draw();
+    }, 100);
+  }
   draw();
 });
 process.stdout.on('resize', redrawAll);
