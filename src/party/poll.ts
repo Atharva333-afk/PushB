@@ -43,6 +43,7 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
   let newestPull = 0;
   let branchesSeen = false;
   let pullsSeen = false;
+  let pause = 0;
 
   async function get<T>(path: string): Promise<T | null> {
     const res = await fetch(`${API}/repos/${fullName}${path}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
@@ -55,6 +56,11 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
       signal: AbortSignal.timeout(10_000),
     });
     if (res.status === 304) return undefined;
+    if (res.headers.get('x-ratelimit-remaining') === '0') {
+      const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
+      pause = Math.min(reset - Date.now(), 3_600_000) || 0;
+      if (res.status !== 200) throw new Error("GitHub's hourly limit is used up. PushB waits until it resets, then looks again.");
+    }
     if (res.status !== 200) throw new Error(`GitHub said ${res.status}`);
     return { items: (await res.json()) as T[], etag: res.headers.get('etag') ?? '' };
   }
@@ -123,20 +129,17 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
 
     const first = !pullsSeen;
     pullsSeen = true;
+    const newest = newestPull;
 
     for (const pull of got.items.reverse()) {
       const was = pulls.get(pull.number);
       const now = pull.merged_at ? 'merged' : pull.state;
       pulls.set(pull.number, now);
-
-      if (first) {
-        newestPull = Math.max(newestPull, pull.number);
-        continue;
-      }
+      newestPull = Math.max(newestPull, pull.number);
+      if (first) continue;
 
       let action: PullRequest['action'] | undefined;
-      if (pull.number > newestPull) {
-        newestPull = pull.number;
+      if (pull.number > newest) {
         if (now === 'open') action = 'opened';
         if (now === 'merged') action = 'merged';
       } else if (was === 'open' && now === 'merged') {
@@ -164,8 +167,10 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
       } catch (err) {
         console.error((err as Error).message);
       }
+      if (pause > 0) break;
     }
 
-    await sleep(seconds * 1000);
+    await sleep(Math.max(seconds * 1000, pause));
+    pause = 0;
   }
 }

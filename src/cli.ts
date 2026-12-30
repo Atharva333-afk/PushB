@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { readBox } from './UI/box.js';
@@ -169,7 +170,7 @@ async function main() {
   const secret = watch ? randomBytes(16).toString('hex') : (process.env.PUSHTAG_SECRET ?? '');
   if (secret.length < 16) fail('Set PUSHTAG_SECRET to at least 16 characters.');
 
-  const sound = values.sound;
+  const sound = values.sound && path.resolve(values.sound);
   if (!sound) fail('Pass --sound with the file to play.');
   if (!existsSync(sound)) fail(`${sound} does not exist.`);
 
@@ -212,6 +213,7 @@ async function main() {
   };
 
   const server = createWebhookServer({ secret, party, onPush });
+  server.on('error', (err) => fail(`PushB could not start on port ${port}: ${err.message}. Is it already running in another window?`));
 
   server.listen(port, values.host, () => {
     console.log(`Listening on http://${values.host}:${port}/webhook/github`);

@@ -233,7 +233,12 @@ function press(key: string) {
 }
 
 process.stdout.write('\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1006h');
-process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?1049l'));
+process.on('exit', () => {
+  process.kill(0, 'SIGINT');
+  process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?1049l\x1b[?25h');
+});
+process.on('SIGTERM', () => process.exit());
+process.on('SIGHUP', () => process.exit());
 
 const script = spawn('bash', ['scripts/strt.sh', ...process.argv.slice(2)], {
   env: { ...process.env, PUSHB_SCREEN: KEY },

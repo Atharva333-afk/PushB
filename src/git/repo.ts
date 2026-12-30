@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -22,7 +22,7 @@ function gitFolder() {
   return (process.env.PATH ?? '').split(':').find((folder) => existsSync(`${folder}/git`));
 }
 
-function start(folder: string, args: string[], input = '') {
+function start(folder: string, args: string[], input = '', extra: Record<string, string> = {}) {
   const found = gitFolder();
   const job = run(found ? `${found}/git` : 'git', ['-C', folder, ...args], {
     maxBuffer: 50 * 1024 * 1024,
@@ -33,6 +33,7 @@ function start(folder: string, args: string[], input = '') {
       SSH_ASKPASS: process.env.SSH_ASKPASS ?? '/usr/bin/false',
       SSH_ASKPASS_REQUIRE: 'force',
       LC_MESSAGES: 'C',
+      ...extra,
     },
   });
   job.child.stdin?.end(input);
@@ -84,10 +85,24 @@ export async function compare(top: string, remote: string, branch: string) {
 }
 
 export async function commit(top: string, paths: string[], message: string) {
-  const names = paths.join('\0');
   const fromInput = ['--pathspec-from-file=-', '--pathspec-file-nul'];
-  await start(top, ['--literal-pathspecs', 'add', ...fromInput], names);
-  await start(top, ['--literal-pathspecs', 'commit', '--quiet', '--only', '-m', message, ...fromInput], names);
+  const { stdout } = await start(top, ['diff', '--cached', '--name-only', '--diff-filter=D', '-z']);
+  const deleted = stdout.split('\0');
+  const kept = paths.filter((path) => !deleted.includes(path)).join('\0');
+  const dropped = paths.filter((path) => deleted.includes(path)).join('\0');
+
+  const head = await git(top, 'rev-parse', '--verify', '--quiet', 'HEAD').catch(() => '');
+  const index = await git(top, 'rev-parse', '--path-format=absolute', '--git-path', 'pushb-index');
+  const env = { GIT_INDEX_FILE: index };
+  try {
+    await start(top, ['read-tree', `--index-output=${index}`, ...(head ? ['-m', 'HEAD'] : ['--empty'])]);
+    if (kept) await start(top, ['--literal-pathspecs', 'add', ...fromInput], kept, env);
+    if (dropped) await start(top, ['--literal-pathspecs', 'rm', '--cached', '--quiet', ...fromInput], dropped, env);
+    await start(top, ['commit', '--quiet', '-m', message], '', env);
+  } finally {
+    rmSync(index, { force: true });
+  }
+  if (kept) await start(top, ['--literal-pathspecs', 'add', ...fromInput], kept);
 }
 
 export async function clashes(top: string, theirs: string) {

@@ -67,7 +67,7 @@ export function frame(columns: number, rows: number, pictures: boolean, view: Vi
 
   const inset = step > 0 ? Math.floor(columns / 16) : 0;
   const inner = columns - inset * 2;
-  const bar = '─'.repeat(inner - 2);
+  const bar = '─'.repeat(Math.max(inner - 2, 0));
   const typed = [...`> ${view.input}`].slice(5 - inner).join('');
   // the typed text goes last, so the cursor stays right behind it
   const middle = `│${at(columns - inset - 1, '│')}${at(inset + 2, typed)}`;

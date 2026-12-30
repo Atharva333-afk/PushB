@@ -32,7 +32,9 @@ export function startPr(folder: () => string) {
       return console.log(`You are on ${base}, the branch pull requests go into. Put your change on its own branch with: git switch -c my-change\nThen type /push, and /pr after it.`);
     }
 
-    const remote = await git(top, 'config', `branch.${branch}.remote`).catch(() => '');
+    const remotes = (await git(top, 'remote')).split('\n').filter(Boolean);
+    let remote = await git(top, 'config', `branch.${branch}.remote`).catch(() => '');
+    if (!remotes.includes(remote)) remote = remotes.includes('origin') ? 'origin' : (remotes[0] ?? '');
     const pushed = remote ? await compare(top, remote, branch) : undefined;
     if (!pushed?.onRemote || pushed.ahead.length > 0) {
       return console.log(`${branch} has work that is not on GitHub yet. Type /push first, then /pr.`);

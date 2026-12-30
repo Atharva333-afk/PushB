@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { onNextLine } from '../UI/box.js';
 import { changes, clashes, commit, compare, git, guard, hide, merge, push, repoName, why, type Change } from '../git/repo.js';
@@ -129,7 +130,10 @@ export function startPush(startFolder: string, watching = '') {
   }
 
   async function work(where: string, signedIn = false): Promise<void> {
-    if (where) folder = where.replace(/\\(.)/g, '$1').replace(/^~/, homedir());
+    if (where) {
+      const typed = where.replace(/^(['"])(.*)\1$/, '$2').replace(/\\(.)/g, '$1').replace(/^~/, homedir());
+      folder = resolve(startFolder, typed);
+    }
 
     if (!(await git('/', '--version').catch(() => ''))) {
       return console.log('PushB needs git. Install it with: xcode-select --install\nWhen that is done, type /push again.');
