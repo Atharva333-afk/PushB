@@ -1,4 +1,4 @@
-import { fit } from './panel.js';
+import { fit, textWidth } from './panel.js';
 import { at, connection, face, icon, NAMES, title } from './basicui.js';
 
 const BOX = 4;
@@ -68,9 +68,10 @@ export function frame(columns: number, rows: number, pictures: boolean, view: Vi
   const inset = step > 0 ? Math.floor(columns / 16) : 0;
   const inner = columns - inset * 2;
   const bar = '─'.repeat(Math.max(inner - 2, 0));
-  const typed = [...`> ${view.input}`].slice(5 - inner).join('');
+  const typed = [...`> ${view.input}`];
+  while (typed.length > 0 && textWidth(typed.join('')) > inner - 5) typed.shift();
   // the typed text goes last, so the cursor stays right behind it
-  const middle = `│${at(columns - inset - 1, '│')}${at(inset + 2, typed)}`;
+  const middle = `│${at(columns - inset - 1, '│')}${at(inset + 2, typed.join(''))}`;
   const tip = `\x1b[2m${fit(view.tip, inner)}\x1b[0m`;
   for (const line of [`┌${bar}┐`, middle, `└${bar}┘`, tip]) {
     lines.push(`\x1b[K${at(inset, line)}`);
