@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { playIntro } from './UI/intro.js';
 import { live as nothingYet, type Live } from './UI/live.js';
 import { unpack } from './UI/panel.js';
@@ -15,6 +16,7 @@ import type { App, Section } from './UI/section.js';
 import { bold, red, wrap } from './UI/text.js';
 
 const AGAIN = 'Press Ctrl+C again to quit.';
+const KEY = randomBytes(8).toString('hex');
 
 let live: Live = nothingYet;
 let output = '';
@@ -154,7 +156,7 @@ function print(text: string) {
 }
 
 function hear(data: string) {
-  const got = unpack(heldOutput + data);
+  const got = unpack(heldOutput + data, KEY);
   heldOutput = got.held;
   if (got.lines) graph = got.lines;
   if (got.live) update(JSON.parse(got.live));
@@ -234,7 +236,7 @@ process.stdout.write('\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1006h');
 process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?1049l'));
 
 const script = spawn('bash', ['scripts/strt.sh', ...process.argv.slice(2)], {
-  env: { ...process.env, PUSHB_SCREEN: '1' },
+  env: { ...process.env, PUSHB_SCREEN: KEY },
 });
 script.stdin.on('error', () => {});
 script.stdout.setEncoding('utf8').on('data', hear);

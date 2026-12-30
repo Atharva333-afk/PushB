@@ -128,7 +128,11 @@ export function createWebhookServer({ secret, onPush, party }: Options) {
 
       if (req.headers['x-github-event'] !== 'push') return reply(200, 'ignored');
 
-      const data = JSON.parse(body.toString());
+      let text = body.toString();
+      if (req.headers['content-type'] === 'application/x-www-form-urlencoded') {
+        text = new URLSearchParams(text).get('payload') ?? text;
+      }
+      const data = JSON.parse(text);
 
       reply(202, 'playing');
       await onPush({

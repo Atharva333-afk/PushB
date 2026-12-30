@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { safetyCode } from './seal.js';
@@ -14,8 +14,11 @@ export type Message = {
 
 const folder = `${homedir()}/.pushb`;
 mkdirSync(folder, { recursive: true, mode: 0o700 });
+chmodSync(folder, 0o700);
 
-const db = new DatabaseSync(`${folder}/messages.db`);
+const file = `${folder}/messages.db`;
+const db = new DatabaseSync(file);
+chmodSync(file, 0o600);
 db.exec(`
   PRAGMA busy_timeout = 2000;
   CREATE TABLE IF NOT EXISTS messages (
@@ -89,9 +92,14 @@ export function forget(name: string) {
 export function setPeople(names: string[]) {
   const add = db.prepare('INSERT OR IGNORE INTO people VALUES (?)');
   db.exec('BEGIN');
-  db.exec('DELETE FROM people');
-  for (const name of names) add.run(name);
-  db.exec('COMMIT');
+  try {
+    db.exec('DELETE FROM people');
+    for (const name of names) add.run(name);
+    db.exec('COMMIT');
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function people() {

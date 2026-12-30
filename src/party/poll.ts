@@ -38,6 +38,7 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
   let branchEtag = '';
   let pullEtag = '';
   let branches = new Map<string, string>();
+  let played = new Map<string, string>();
   let pulls = new Map<number, string>();
   let newestPull = 0;
   let branchesSeen = false;
@@ -85,20 +86,34 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
 
   async function lookAtBranches() {
     const got = await getList<Ref>('/git/matching-refs/heads', branchEtag);
-    if (!got) return;
-    branchEtag = got.etag;
-
-    const before = branches;
-    branches = new Map(got.items.map((r) => [r.ref.replace('refs/heads/', ''), r.object.sha]));
-    handlers.onBranches([...branches.keys()]);
-
-    if (branchesSeen) {
-      for (const [branch, sha] of branches) {
-        if (before.get(branch) === sha) continue;
-        await handlers.onPush(await toPush(branch, before.get(branch) ?? '', sha));
-      }
+    if (got) {
+      branchEtag = got.etag;
+      branches = new Map(got.items.map((r) => [r.ref.replace('refs/heads/', ''), r.object.sha]));
+      handlers.onBranches([...branches.keys()]);
     }
-    branchesSeen = true;
+
+    const before = played;
+    played = new Map(branches);
+    if (!branchesSeen) {
+      branchesSeen = true;
+      return;
+    }
+
+    for (const [branch, sha] of branches) {
+      const was = before.get(branch);
+      if (was === sha) continue;
+
+      let push: Push;
+      try {
+        push = await toPush(branch, was ?? '', sha);
+      } catch (err) {
+        console.error(`Could not look up the push to ${branch}, trying again soon: ${(err as Error).message}`);
+        if (was) played.set(branch, was);
+        else played.delete(branch);
+        continue;
+      }
+      await handlers.onPush(push).catch((err) => console.error((err as Error).message));
+    }
   }
 
   async function lookAtPulls() {
@@ -137,7 +152,7 @@ export async function watchRepo(fullName: string, handlers: Handlers, token = ''
           base: pull.base.ref,
           repo: fullName.split('/')[1] ?? fullName,
           action,
-        });
+        }).catch((err) => console.error((err as Error).message));
       }
     }
   }

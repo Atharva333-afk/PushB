@@ -99,7 +99,14 @@ export async function createMessenger(host: string, code: string, user: string) 
   async function deliver({ id, recipient, text }: store.Message) {
     if (!names.includes(recipient) || keyChanged(recipient)) return;
 
-    const sealed = seal(text, { id, sender: me, recipient }, myPrivateKey, store.keysOf(recipient)!.trusted);
+    let sealed: string;
+    try {
+      sealed = seal(text, { id, sender: me, recipient }, myPrivateKey, store.keysOf(recipient)!.trusted);
+    } catch {
+      store.setStatus(id, 'queued', 'failed');
+      console.log(`  FAILED, the message key of ${recipient} does not work. Not sent: ${text}`);
+      return;
+    }
     const { status, data } = await call('POST', '/party/mail', { id, to: recipient, sealed });
     if (status === 200) {
       store.setStatus(id, 'queued', 'sent');

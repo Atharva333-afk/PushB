@@ -39,7 +39,8 @@ export function createParty(changed = () => {}) {
   const owners = new Map<string, string>();
   const keys = new Map<string, string>();
   const mail: Letter[] = [];
-  const wrongGuesses = new Map<string, { count: number; lockedUntil: number }>();
+  const wrong = { count: 0, lockedUntil: 0 };
+  const trusted = new Set<string>();
 
   function freeTags(user: string) {
     const me = user.toLowerCase();
@@ -74,25 +75,21 @@ export function createParty(changed = () => {}) {
     return branches;
   }
 
-  // six digits are easy to guess, so 5 wrong tries lock that address out for a minute
   function checkCode(guess: string, who: string) {
-    const entry = wrongGuesses.get(who) ?? { count: 0, lockedUntil: 0 };
-    if (Date.now() < entry.lockedUntil) return 'locked';
+    if (!trusted.has(who) && Date.now() < wrong.lockedUntil) return 'locked';
 
     const given = Buffer.from(guess);
     const real = Buffer.from(code);
     if (given.length === real.length && timingSafeEqual(given, real)) {
-      wrongGuesses.delete(who);
+      trusted.add(who);
       return 'ok';
     }
 
-    entry.count++;
-    if (entry.count === 5) {
-      entry.count = 0;
-      entry.lockedUntil = Date.now() + 60_000;
+    wrong.count++;
+    if (wrong.count === 5) {
+      wrong.count = 0;
+      wrong.lockedUntil = Date.now() + 60_000;
     }
-    if (wrongGuesses.size > 1000) wrongGuesses.clear();
-    wrongGuesses.set(who, entry);
     return 'wrong';
   }
 
