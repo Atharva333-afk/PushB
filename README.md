@@ -5,11 +5,16 @@
   <img src="docs/pushb-logo-light.png" alt="PushB" width="100%">
 </picture>
 
-**`git push` and my laptop drops a producer tag.** Because a green checkmark was never enough.
+**`git push` and my MacBook drops a producer tag.**
 
-Did that bug fix deserve an announcement? Yes. Is it getting one? Loudly.
+Did that bug fix deserve an announcement? Yes. Is it getting one? Loudly. 
+
+(ANTI AI SLOP PROJECT)
 
 ---
+
+https://github.com/user-attachments/assets/b9fe9926-d528-4e26-b29c-51c00bec5443
+
 
 [![Commits](https://img.shields.io/github/commit-activity/t/Atharva333-afk/PushB?style=for-the-badge&logo=git&logoColor=white&label=commits&color=2559a8)](https://github.com/Atharva333-afk/PushB/commits)
 [![Last commit](https://img.shields.io/github/last-commit/Atharva333-afk/PushB?style=for-the-badge&logo=github&color=2559a8)](https://github.com/Atharva333-afk/PushB/commits)
@@ -25,7 +30,6 @@ Did that bug fix deserve an announcement? Yes. Is it getting one? Loudly.
 ![Party](https://img.shields.io/badge/party_size-3_people-8a3f1d?style=flat-square)
 ![Tags](https://img.shields.io/badge/producer_tags-3-8a3f1d?style=flat-square)
 
-<img src="docs/pushb.png" width="700" alt="PushB running in a terminal">
 
 </div>
 
@@ -102,6 +106,8 @@ One person hosts a party and watches the repo. Friends join with a 6-digit code.
 The installer gets Node, git and the GitHub CLI, and signs you in to GitHub.
 
 ## Install
+
+``If terminal is not showing the images please use VS Code or iTerm2
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Atharva333-afk/PushB/main/scripts/install.sh | bash
