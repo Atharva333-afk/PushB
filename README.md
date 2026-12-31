@@ -95,7 +95,7 @@ Some project connection help was also claude, like I was actually unable to
 you push  ->  the host's PushB sees it on GitHub  ->  tunnel  ->  every laptop in the party plays your tag
 ```
 
-One person hosts a party and watches the repo. Friends join with a 6-digit code. `cloudflared` gives the host a public address, so friends can connect from anywhere.
+One person hosts the party and watches the repo usually the owner. Everyone join with the code. `cloudflared`.
 
 ## Requirements
 
@@ -107,13 +107,15 @@ The installer gets Node, git and the GitHub CLI, and signs you in to GitHub.
 
 ## Install
 
-``If terminal is not showing the images please use VS Code or iTerm2
+Paste this in Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Atharva333-afk/PushB/main/scripts/install.sh | bash
 ```
 
-Open a new Terminal window afterwards. Run the same line again to update.
+Then open a new Terminal window. Run the same line again to update.
+
+If the images don't show up, use iTerm2 or the terminal in VS Code.
 
 ## Run
 
@@ -121,11 +123,9 @@ Open a new Terminal window afterwards. Run the same line again to update.
 pushb
 ```
 
-1. **Create a party:** pick a repo, branches and your tag. You get a 6-digit code to share.
-2. **Join a party:** enter the code and the host's GitHub username, then pick a free tag.
-3. **Use a saved setup:** run `pushb <setup-name>`.
+Then either create a party (pick the repo, branches and your tag, and you get a code to send your friends), join one (type the code and the host's GitHub username, then pick a free tag), or run a saved setup with `pushb <setup-name>`.
 
-Press Ctrl+C twice to quit. Your Mac has to stay awake.
+Press Ctrl+C twice to quit. Your Mac has to stay awake or it won't catch the pushes.
 
 ## Commands
 
@@ -133,69 +133,16 @@ Press Ctrl+C twice to quit. Your Mac has to stay awake.
 |---|---|
 | `/push` | commit and push your work |
 | `/pr` | open a pull request for your branch |
-| `/status` | every branch, its last committer, and whether you're behind |
+| `/status` | every branch, who committed last, and if you're behind |
 | `/graph` | live graph of every branch |
 | `/history` | commits, people and files |
 | `/quiet 15` | mute sounds for 15 minutes |
-| `/volume 60` | set volume, 0 to 100 |
+| `/volume 60` | set the volume, 0 to 100 |
 | `/tag 2` | switch your tag |
-| `/room mute` | host mutes everyone |
+| `/room mute` | the host mutes everyone |
 
-You can also click the icons on the left. Tab moves between them, Esc goes home.
-
-## Solo mode (webhooks)
-
-```bash
-PUSHTAG_SECRET=your-long-secret npm run dev -- serve --sound tags/winner.mp3
-```
-
-On GitHub, go to **Settings > Webhooks** and add a push webhook pointing to your tunnel's address plus `/webhook/github`, with the same secret.
-
-| Setting | Value |
-|---|---|
-| Secret | 16 characters or more |
-| Port | `7874`, or `--port` |
-| Volume | `--volume`, 0 to 1 |
-
-<details>
-<summary><b>Troubleshooting</b></summary>
-
-<br>
-
-Check **Recent Deliveries** on the webhook page:
-
-- `202`: delivered
-- `401`: the secret doesn't match `PUSHTAG_SECRET`
-- `530`: the tunnel is down, restart it
-
-To test without GitHub, run this in a second terminal:
-
-```bash
-curl -i localhost:7874/webhook/github -H "X-GitHub-Event: push" -H "X-Hub-Signature-256: sha256=$(printf '{}' | openssl dgst -sha256 -hmac "$PUSHTAG_SECRET" | awk '{print $NF}')" -d '{}'
-```
-
-</details>
-
-## Files
-
-| File | What it does |
-|---|---|
-| `src/screen.ts` | the screen: icons, panels and the input box |
-| `src/cli.ts` | starts everything from the command line |
-| `src/party/party.ts` | party members and their tags |
-| `src/party/poll.ts` | checks GitHub for new pushes |
-| `src/party/server.ts` | receives webhooks |
-| `src/party/signature.ts` | checks webhook signatures |
-| `src/sound/player.ts` | plays the sounds |
-| `scripts/strt.sh` | starts PushB |
-| `scripts/install.sh` | installs PushB on a Mac |
-
-## Roadmap
-
-- [ ] Config file
-- [ ] Messages between party members
-- [ ] Linux and Windows
+You can also just click the icons on the left. Tab goes between them and Esc takes you home.
 
 ## License
 
-Code is [MIT](LICENSE). The sounds aren't covered, so only use audio you're allowed to use.
+The code is [MIT](LICENSE). The sounds aren't, so only use tags you're allowed to use.
