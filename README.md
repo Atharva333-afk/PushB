@@ -1,4 +1,26 @@
-# PushB
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pushb-logo-dark.png">
+  <img src="docs/pushb-logo-light.png" alt="PushB" width="100%">
+</picture>
+
+A terminal app that makes git easier with friends. You `git push`, and everyone's laptop drops your producer tag.
+
+---
+
+[![Commits](https://img.shields.io/github/commit-activity/t/Atharva333-afk/PushB?style=for-the-badge&logo=git&logoColor=white&label=commits&color=2559a8)](https://github.com/Atharva333-afk/PushB/commits)
+![Mac only](https://img.shields.io/badge/runs_on-macOS-2559a8?style=for-the-badge&logo=apple)
+
+[![Stars](https://img.shields.io/github/stars/Atharva333-afk/PushB?style=flat-square&logo=github&color=2559a8)](https://github.com/Atharva333-afk/PushB/stargazers)
+[![Forks](https://img.shields.io/github/forks/Atharva333-afk/PushB?style=flat-square&logo=github&color=2559a8)](https://github.com/Atharva333-afk/PushB/forks)
+[![Issues](https://img.shields.io/github/issues/Atharva333-afk/PushB?style=flat-square&logo=github&color=2559a8)](https://github.com/Atharva333-afk/PushB/issues)
+[![License](https://img.shields.io/badge/license-MIT-8a3f1d?style=flat-square)](LICENSE)
+
+![TypeScript](https://img.shields.io/github/languages/top/Atharva333-afk/PushB?style=flat-square&logo=typescript&logoColor=white&color=3fa535)
+![Node](https://img.shields.io/badge/node-20+-3fa535?style=flat-square&logo=nodedotjs&logoColor=white)
+![Party](https://img.shields.io/badge/party_size-3_people-8a3f1d?style=flat-square)
+![Tags](https://img.shields.io/badge/producer_tags-3-8a3f1d?style=flat-square)
+
+<img src="docs/pushb.png" width="700" alt="PushB running in a terminal">
 
 
 Tools/AI Disclosure-
