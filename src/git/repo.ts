@@ -36,6 +36,8 @@ function start(folder: string, args: string[], input = '', extra: Record<string,
       ...extra,
     },
   });
+  // git can finish before it reads its input, and writing to it then is an error
+  job.child.stdin?.on('error', () => {});
   job.child.stdin?.end(input);
   return job;
 }
